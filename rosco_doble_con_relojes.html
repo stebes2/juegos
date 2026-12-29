@@ -487,7 +487,7 @@
         <!-- Barra inferior compacta -->
         <footer class="bottom-bar">
             <button type="button" class="bar-btn" onclick="goToSetup(event)">Configurar</button>
-            <span id="hint-text" class="hint-text">Listo · Tocá para iniciar A</span>
+            <span id="hint-text" class="hint-text">Listo · Tocá el reloj A o B</span>
             <button type="button" class="bar-btn" onclick="resetGame(event)">Reiniciar</button>
         </footer>
     </main>
@@ -504,12 +504,12 @@
         const LETTER_STATES = ['state-white', 'state-yellow', 'state-blue', 'state-red'];
 
         /**
-         * Máquina de estados de los turnos:
-         * 0: Listo -> toque inicia A (1)
-         * 1: A corriendo (verde) -> toque pausa A (2)
-         * 2: Pausa (borde ámbar) -> toque inicia B (3)
-         * 3: B corriendo (azul) -> toque pausa B (4)
-         * 4: Pausa (borde ámbar) -> toque inicia A (1)
+         * Estado del reloj seleccionado:
+         * 0: Listo
+         * 1: A corriendo (verde)
+         * 2: A en pausa
+         * 3: B corriendo (azul)
+         * 4: B en pausa
          */
         let currentState = 0;
 
@@ -674,14 +674,20 @@
                 if (aZero && bZero) {
                     hintText.textContent = 'Ambos en 0 · Reiniciá';
                     hintText.style.color = '#f87171';
+                } else if (aZero) {
+                    hintText.textContent = 'A en 0 · Tocá el reloj B';
+                    hintText.style.color = '#fbbf24';
+                } else if (bZero) {
+                    hintText.textContent = 'B en 0 · Tocá el reloj A';
+                    hintText.style.color = '#fbbf24';
                 } else if (currentState === 0) {
-                    hintText.textContent = 'Listo · Tocá para iniciar A';
+                    hintText.textContent = 'Listo · Tocá el reloj A o B';
                     hintText.style.color = '#fbbf24';
                 } else if (currentState === 2) {
-                    hintText.textContent = 'Pausa · Tocá para iniciar B';
+                    hintText.textContent = 'A en pausa · Tocá A o B para continuar';
                     hintText.style.color = '#fbbf24';
                 } else {
-                    hintText.textContent = 'Pausa · Tocá para iniciar A';
+                    hintText.textContent = 'B en pausa · Tocá A o B para continuar';
                     hintText.style.color = '#fbbf24';
                 }
             }
@@ -701,35 +707,29 @@
             updateUI();
         }
 
-        // Avanza la secuencia al tocar el fondo o el área de relojes
-        function handleBoardTap() {
-            if (currentState === 0 || currentState === 4) {
-                if (remainingMsA > 0) {
-                    currentState = 1;
-                    startTimerLoop();
-                } else if (remainingMsB > 0) {
-                    currentState = 3;
-                    startTimerLoop();
-                }
-            } else if (currentState === 1) {
+        // Cada reloj controla su propia cuenta regresiva, sin alternar turnos automáticamente.
+        function handleClockTap(player) {
+            const isPlayerA = player === 'A';
+            const activeState = isPlayerA ? 1 : 3;
+            const pausedState = isPlayerA ? 2 : 4;
+            const remainingMs = isPlayerA ? remainingMsA : remainingMsB;
+
+            if (remainingMs <= 0) {
+                return;
+            }
+
+            if (currentState === activeState) {
                 stopTimerLoop();
-                currentState = 2;
-            } else if (currentState === 2) {
-                if (remainingMsB > 0) {
-                    currentState = 3;
-                    startTimerLoop();
-                } else if (remainingMsA > 0) {
-                    currentState = 1;
-                    startTimerLoop();
-                }
-            } else if (currentState === 3) {
-                stopTimerLoop();
-                currentState = 4;
+                currentState = pausedState;
+            } else {
+                currentState = activeState;
+                startTimerLoop();
             }
             updateUI();
         }
 
-        gameScreen.addEventListener('click', handleBoardTap);
+        panelA.addEventListener('click', () => handleClockTap('A'));
+        panelB.addEventListener('click', () => handleClockTap('B'));
 
         // Reinicia ambos relojes y todas las letras sin activar el tap principal
         function resetGame(event) {
