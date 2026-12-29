@@ -42,7 +42,9 @@
 
         .setup-card {
             width: 100%;
-            max-width: 320px;
+            max-width: 360px;
+            max-height: calc(100dvh - 24px);
+            overflow-y: auto;
             background-color: #1e293b;
             border: 1px solid #334155;
             border-radius: 18px;
@@ -125,6 +127,45 @@
             border-color: #22c55e;
         }
 
+        .team-inputs {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+
+        .team-name-input {
+            width: 100%;
+            min-width: 0;
+            height: 42px;
+            border-radius: 12px;
+            border: 2px solid #334155;
+            background-color: #0f172a;
+            color: #ffffff;
+            font-size: 0.9rem;
+            font-weight: 700;
+            text-align: center;
+            outline: none;
+            user-select: text;
+            -webkit-user-select: text;
+        }
+
+        .team-name-input:focus {
+            border-color: #60a5fa;
+        }
+
+        .setup-help {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            color: #cbd5e1;
+            font-size: 0.72rem;
+            line-height: 1.35;
+        }
+
+        .setup-help strong {
+            color: #f8fafc;
+        }
+
         .start-btn {
             width: 100%;
             height: 44px;
@@ -189,6 +230,14 @@
             border-color: rgba(96, 165, 250, 0.8);
         }
 
+        .player-col-a .rosco-center-label {
+            color: rgba(74, 222, 128, 0.8);
+        }
+
+        .player-col-b .rosco-center-label {
+            color: rgba(96, 165, 250, 0.85);
+        }
+
         /* Contenedor flexible que centra el rosco cuadrado */
         .rosco-stage {
             flex: 1;
@@ -232,12 +281,17 @@
         .rosco-center-label {
             position: absolute;
             inset: 0;
+            width: 70%;
+            margin: auto;
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: clamp(1rem, 4.5vw, 1.8rem);
+            font-size: clamp(0.65rem, 3.2vw, 1.2rem);
             font-weight: 900;
             color: rgba(148, 163, 184, 0.35);
+            line-height: 1.05;
+            text-align: center;
+            overflow-wrap: anywhere;
             pointer-events: none;
         }
 
@@ -454,7 +508,21 @@
         <div class="setup-card">
             <div>
                 <h1 class="setup-title">Rosco Doble</h1>
-                <p class="setup-subtitle">Configurá el tiempo inicial de ambos relojes</p>
+                <p class="setup-subtitle">Configurá los equipos y el tiempo inicial</p>
+            </div>
+
+            <div class="input-group">
+                <span class="input-label">Nombres de los equipos</span>
+                <div class="team-inputs">
+                    <div>
+                        <label for="team-a-input" class="input-label">Equipo A</label>
+                        <input type="text" id="team-a-input" class="team-name-input" value="Equipo A" maxlength="24" autocomplete="off">
+                    </div>
+                    <div>
+                        <label for="team-b-input" class="input-label">Equipo B</label>
+                        <input type="text" id="team-b-input" class="team-name-input" value="Equipo B" maxlength="24" autocomplete="off">
+                    </div>
+                </div>
             </div>
 
             <div class="input-group">
@@ -464,6 +532,11 @@
                     <input type="number" id="time-input" class="time-input" value="120" min="1" max="9999" inputmode="numeric">
                     <button type="button" class="step-btn" onclick="adjustSeconds(10)">+10</button>
                 </div>
+            </div>
+
+            <div class="setup-help">
+                <p><strong>Relojes:</strong> tocá uno para activarlo; al cambiar al otro, el primero se pausa. Tocá el activo para pausarlo.</p>
+                <p><strong>Rosco:</strong> tocá una letra para avanzar: blanco pendiente → amarillo pasapalabra → azul correcta → rojo incorrecta → blanco.</p>
             </div>
 
             <button type="button" class="start-btn" onclick="startGame()">Empezar</button>
@@ -477,7 +550,7 @@
             <div class="player-col player-col-a">
                 <div class="rosco-stage">
                     <div id="rosco-a" class="rosco-container">
-                        <span class="rosco-center-label">A</span>
+                        <span id="team-label-a" class="rosco-center-label">Equipo A</span>
                     </div>
                 </div>
                 <div id="panel-a" class="clock-box clock-paused">
@@ -493,7 +566,7 @@
             <div class="player-col player-col-b">
                 <div class="rosco-stage">
                     <div id="rosco-b" class="rosco-container">
-                        <span class="rosco-center-label">B</span>
+                        <span id="team-label-b" class="rosco-center-label">Equipo B</span>
                     </div>
                 </div>
                 <div id="panel-b" class="clock-box clock-paused">
@@ -546,6 +619,10 @@
         const setupScreen = document.getElementById('setup-screen');
         const gameScreen = document.getElementById('game-screen');
         const timeInput = document.getElementById('time-input');
+        const teamAInput = document.getElementById('team-a-input');
+        const teamBInput = document.getElementById('team-b-input');
+        const teamLabelA = document.getElementById('team-label-a');
+        const teamLabelB = document.getElementById('team-label-b');
         const panelA = document.getElementById('panel-a');
         const panelB = document.getElementById('panel-b');
         const statusA = document.getElementById('status-a');
@@ -619,6 +696,58 @@
             }
         }
 
+        // Los navegadores móviles solo habilitan el audio a partir de un toque del usuario
+        let audioContext = null;
+        let lastBeepSecondA = null;
+        let lastBeepSecondB = null;
+
+        function unlockAudio() {
+            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+            if (!AudioContextClass) {
+                return;
+            }
+            if (!audioContext) {
+                audioContext = new AudioContextClass();
+            }
+            if (audioContext.state !== 'running') {
+                audioContext.resume().catch(() => {});
+            }
+        }
+
+        function playBeep(frequency, duration) {
+            if (!audioContext) {
+                return;
+            }
+            const start = audioContext.currentTime;
+            const oscillator = audioContext.createOscillator();
+            const gain = audioContext.createGain();
+
+            oscillator.type = 'square';
+            oscillator.frequency.value = frequency;
+            gain.gain.setValueAtTime(0.2, start);
+            gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
+
+            oscillator.connect(gain);
+            gain.connect(audioContext.destination);
+            oscillator.start(start);
+            oscillator.stop(start + duration);
+        }
+
+        // Pitido en cada uno de los últimos 10 segundos (sin repetir al reanudar),
+        // más agudo en los últimos 3 y largo al llegar a cero
+        function countdownBeep(remainingMs, lastBeepSecond) {
+            const second = Math.ceil(remainingMs / 1000);
+            if (second <= 10 && second !== lastBeepSecond) {
+                if (second === 0) {
+                    playBeep(440, 1);
+                } else {
+                    playBeep(second <= 3 ? 1320 : 880, 0.15);
+                }
+                return second;
+            }
+            return lastBeepSecond;
+        }
+
         function stopTimerLoop() {
             if (timerId !== null) {
                 clearInterval(timerId);
@@ -637,6 +766,7 @@
 
                 if (currentState === 1) {
                     remainingMsA = Math.max(0, remainingMsA - delta);
+                    lastBeepSecondA = countdownBeep(remainingMsA, lastBeepSecondA);
                     if (remainingMsA <= 0) {
                         stopTimerLoop();
                         currentState = 2; // Pasa a pausa tras llegar a 0
@@ -644,6 +774,7 @@
                     }
                 } else if (currentState === 3) {
                     remainingMsB = Math.max(0, remainingMsB - delta);
+                    lastBeepSecondB = countdownBeep(remainingMsB, lastBeepSecondB);
                     if (remainingMsB <= 0) {
                         stopTimerLoop();
                         currentState = 4; // Pasa a pausa tras llegar a 0
@@ -673,7 +804,7 @@
                 panelB.classList.add(bZero ? 'clock-zero' : 'clock-idle');
                 statusB.textContent = bZero ? '¡Tiempo!' : 'En espera';
 
-                hintText.textContent = 'Turno A · Tocá para pausar';
+                hintText.textContent = 'Reloj A activo · Tocá A para pausar, B para cambiar';
                 hintText.style.color = '#4ade80';
             } else if (currentState === 3) {
                 // B corriendo (azul)
@@ -683,7 +814,7 @@
                 panelA.classList.add(aZero ? 'clock-zero' : 'clock-idle');
                 statusA.textContent = aZero ? '¡Tiempo!' : 'En espera';
 
-                hintText.textContent = 'Turno B · Tocá para pausar';
+                hintText.textContent = 'Reloj B activo · Tocá B para pausar, A para cambiar';
                 hintText.style.color = '#60a5fa';
             } else {
                 // Listo o Pausa (borde ámbar)
@@ -719,8 +850,12 @@
         function startGame() {
             const seconds = parseInt(timeInput.value, 10);
             initialMs = (Number.isFinite(seconds) && seconds > 0 ? seconds : 120) * 1000;
+            teamLabelA.textContent = teamAInput.value.trim() || 'Equipo A';
+            teamLabelB.textContent = teamBInput.value.trim() || 'Equipo B';
             remainingMsA = initialMs;
             remainingMsB = initialMs;
+            lastBeepSecondA = null;
+            lastBeepSecondB = null;
             currentState = 0;
             stopTimerLoop();
             resetRoscos();
@@ -745,6 +880,7 @@
                 currentState = pausedState;
             } else {
                 currentState = activeState;
+                unlockAudio();
                 startTimerLoop();
             }
             updateUI();
@@ -759,6 +895,8 @@
             stopTimerLoop();
             remainingMsA = initialMs;
             remainingMsB = initialMs;
+            lastBeepSecondA = null;
+            lastBeepSecondB = null;
             currentState = 0;
             resetRoscos();
             updateUI();
