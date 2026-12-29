@@ -445,27 +445,42 @@
 
         /* Estados visuales de los relojes */
         .clock-active-a {
-            background-color: rgba(20, 83, 45, 0.88);
-            border-color: #4ade80;
+            --glow: #4ade80;
+            background-color: #22c55e;
+            border-color: #ffffff;
+            animation: pulse-turn 1s ease-in-out infinite;
         }
         .clock-active-a .clock-badge {
-            background-color: #22c55e;
-            color: #052e16;
+            background-color: #052e16;
+            color: #ffffff;
         }
-        .clock-active-a .clock-status {
-            color: #4ade80;
+        .clock-active-a .clock-status,
+        .clock-active-a .clock-digits {
+            color: #052e16;
         }
 
         .clock-active-b {
-            background-color: rgba(30, 58, 138, 0.88);
-            border-color: #60a5fa;
+            --glow: #60a5fa;
+            background-color: #2563eb;
+            border-color: #ffffff;
+            animation: pulse-turn 1s ease-in-out infinite;
         }
         .clock-active-b .clock-badge {
-            background-color: #3b82f6;
-            color: #eff6ff;
+            background-color: #ffffff;
+            color: #1e3a8a;
         }
-        .clock-active-b .clock-status {
-            color: #93c5fd;
+        .clock-active-b .clock-status,
+        .clock-active-b .clock-digits {
+            color: #ffffff;
+        }
+
+        @keyframes pulse-turn {
+            0%, 100% {
+                box-shadow: 0 0 4px 1px var(--glow);
+            }
+            50% {
+                box-shadow: 0 0 16px 5px var(--glow);
+            }
         }
 
         .clock-paused {
@@ -782,6 +797,7 @@
             const rosco = roscos[player];
             const index = currentLetterIndex(player);
             setLetterState(rosco.buttons[index], state);
+            playAnswerSound(state);
             rosco.next = (index + 1) % rosco.buttons.length;
 
             // Solo una respuesta correcta deja el reloj corriendo, si quedan letras
@@ -832,11 +848,11 @@
             }
         }
 
-        function playBeep(frequency, duration) {
+        function playBeep(frequency, duration, delay = 0) {
             if (!audioContext) {
                 return;
             }
-            const start = audioContext.currentTime;
+            const start = audioContext.currentTime + delay;
             const oscillator = audioContext.createOscillator();
             const gain = audioContext.createGain();
 
@@ -849,6 +865,19 @@
             gain.connect(audioContext.destination);
             oscillator.start(start);
             oscillator.stop(start + duration);
+        }
+
+        // Correcta: dos notas que suben; pasapalabra: una nota media; incorrecta: dos graves que bajan
+        function playAnswerSound(state) {
+            if (state === 2) {
+                playBeep(660, 0.12);
+                playBeep(990, 0.25, 0.12);
+            } else if (state === 1) {
+                playBeep(520, 0.2);
+            } else {
+                playBeep(220, 0.2);
+                playBeep(160, 0.4, 0.2);
+            }
         }
 
         // Pitido en cada uno de los últimos 10 segundos (sin repetir al reanudar),
