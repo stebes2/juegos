@@ -1,0 +1,754 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Rosco Doble con Relojes</title>
+    <style>
+        /* Reset y base compacta para móvil y Google Sites */
+        *, *::before, *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html, body {
+            width: 100%;
+            height: 100dvh;
+            max-height: 100vh;
+            overflow: hidden;
+            background-color: #0f172a;
+            color: #f8fafc;
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            touch-action: manipulation;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        /* ==================== PANTALLA 1: CONFIGURACIÓN ==================== */
+        #setup-screen {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 12px;
+        }
+
+        .setup-card {
+            width: 100%;
+            max-width: 320px;
+            background-color: #1e293b;
+            border: 1px solid #334155;
+            border-radius: 18px;
+            padding: 18px 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+        }
+
+        .setup-title {
+            text-align: center;
+            font-size: clamp(1.1rem, 4.5vw, 1.35rem);
+            font-weight: 800;
+            letter-spacing: -0.02em;
+            color: #f8fafc;
+        }
+
+        .setup-subtitle {
+            text-align: center;
+            font-size: 0.78rem;
+            color: #94a3b8;
+            margin-top: 2px;
+        }
+
+        .input-group {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .input-label {
+            font-size: 0.72rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: #cbd5e1;
+            text-align: center;
+        }
+
+        .input-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .step-btn {
+            width: 42px;
+            height: 42px;
+            border-radius: 12px;
+            border: 1px solid #334155;
+            background-color: #0f172a;
+            color: #e2e8f0;
+            font-size: 0.85rem;
+            font-weight: 700;
+            cursor: pointer;
+            flex-shrink: 0;
+        }
+
+        .step-btn:active {
+            background-color: #334155;
+        }
+
+        .time-input {
+            flex: 1;
+            min-width: 0;
+            height: 42px;
+            border-radius: 12px;
+            border: 2px solid #334155;
+            background-color: #0f172a;
+            color: #ffffff;
+            font-size: clamp(1.2rem, 5vw, 1.5rem);
+            font-weight: 800;
+            text-align: center;
+            font-variant-numeric: tabular-nums;
+            outline: none;
+        }
+
+        .time-input:focus {
+            border-color: #22c55e;
+        }
+
+        .start-btn {
+            width: 100%;
+            height: 44px;
+            border: none;
+            border-radius: 12px;
+            background: linear-gradient(135deg, #22c55e, #16a34a);
+            color: #052e16;
+            font-size: 1rem;
+            font-weight: 800;
+            letter-spacing: 0.02em;
+            cursor: pointer;
+            box-shadow: 0 4px 14px rgba(34, 197, 94, 0.35);
+        }
+
+        .start-btn:active {
+            transform: scale(0.98);
+        }
+
+        /* ==================== PANTALLA 2: JUEGO ==================== */
+        #game-screen {
+            width: 100%;
+            height: 100dvh;
+            max-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            padding: 6px;
+            gap: 6px;
+            cursor: pointer;
+        }
+
+        /* Área principal con 2 columnas (Rosco A | Rosco B) */
+        .board-grid {
+            flex: 1;
+            min-height: 0;
+            width: 100%;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 6px;
+        }
+
+        .player-col {
+            min-width: 0;
+            min-height: 0;
+            background-color: rgba(30, 41, 59, 0.55);
+            border: 1px solid rgba(51, 65, 85, 0.8);
+            border-radius: 14px;
+            padding: 6px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
+        }
+
+        /* Contenedor flexible que centra el rosco cuadrado */
+        .rosco-stage {
+            flex: 1;
+            min-height: 0;
+            width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+        }
+
+        /* Rosco cuadrado estricto para que las letras nunca se encimen */
+        .rosco-container {
+            position: relative;
+            width: 100%;
+            max-width: 44vw;
+            max-height: 100%;
+            aspect-ratio: 1 / 1;
+        }
+
+        /* En pantallas apaisadas/bajas, limitar por altura */
+        @media (orientation: landscape) {
+            .rosco-container {
+                max-width: min(44vw, 56vh);
+            }
+        }
+
+        /* Letra central tenue (A o B) */
+        .rosco-center-label {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: clamp(1rem, 4.5vw, 1.8rem);
+            font-weight: 900;
+            color: rgba(148, 163, 184, 0.35);
+            pointer-events: none;
+        }
+
+        /* Botón circular de cada letra (~10.5% del diámetro del rosco) */
+        .rosco-letter {
+            position: absolute;
+            width: 10.5%;
+            height: 10.5%;
+            min-width: 14px;
+            min-height: 14px;
+            max-width: 28px;
+            max-height: 28px;
+            transform: translate(-50%, -50%);
+            border-radius: 50%;
+            border: 1px solid rgba(15, 23, 42, 0.35);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: clamp(8px, 2.3vw, 12px);
+            font-weight: 800;
+            line-height: 1;
+            padding: 0;
+            cursor: pointer;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+            transition: transform 0.08s ease, background-color 0.12s ease, color 0.12s ease;
+        }
+
+        .rosco-letter:active {
+            transform: translate(-50%, -50%) scale(0.86);
+        }
+
+        /* Ciclo exacto de colores: blanco -> amarillo -> azul -> rojo -> blanco */
+        .state-white {
+            background-color: #ffffff;
+            color: #0f172a;
+        }
+
+        .state-yellow {
+            background-color: #facc15;
+            color: #0f172a;
+        }
+
+        .state-blue {
+            background-color: #2563eb;
+            color: #ffffff;
+        }
+
+        .state-red {
+            background-color: #dc2626;
+            color: #ffffff;
+        }
+
+        /* Recuadro compacto del reloj debajo de cada rosco */
+        .clock-box {
+            width: 100%;
+            flex-shrink: 0;
+            border-radius: 12px;
+            border: 2px solid #334155;
+            background-color: rgba(15, 23, 42, 0.85);
+            padding: 6px 8px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            transition: background-color 0.15s ease, border-color 0.15s ease;
+        }
+
+        .clock-header {
+            width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 2px;
+        }
+
+        .clock-badge {
+            font-size: 9px;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            padding: 2px 6px;
+            border-radius: 9999px;
+            background-color: #1e293b;
+            color: #cbd5e1;
+        }
+
+        .clock-status {
+            font-size: 9px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: #94a3b8;
+        }
+
+        .clock-digits {
+            font-size: clamp(1.5rem, 6.5vw, 2.6rem);
+            font-weight: 900;
+            line-height: 1.05;
+            font-variant-numeric: tabular-nums;
+            color: #f8fafc;
+        }
+
+        /* Estados visuales de los relojes */
+        .clock-active-a {
+            background-color: rgba(20, 83, 45, 0.88);
+            border-color: #4ade80;
+        }
+        .clock-active-a .clock-badge {
+            background-color: #22c55e;
+            color: #052e16;
+        }
+        .clock-active-a .clock-status {
+            color: #4ade80;
+        }
+
+        .clock-active-b {
+            background-color: rgba(30, 58, 138, 0.88);
+            border-color: #60a5fa;
+        }
+        .clock-active-b .clock-badge {
+            background-color: #3b82f6;
+            color: #eff6ff;
+        }
+        .clock-active-b .clock-status {
+            color: #93c5fd;
+        }
+
+        .clock-paused {
+            background-color: rgba(15, 23, 42, 0.9);
+            border-color: rgba(245, 158, 11, 0.75);
+        }
+        .clock-paused .clock-status {
+            color: #fbbf24;
+        }
+
+        .clock-idle {
+            background-color: rgba(15, 23, 42, 0.55);
+            border-color: #1e293b;
+        }
+        .clock-idle .clock-digits {
+            color: #64748b;
+        }
+
+        @keyframes pulse-alert {
+            0%, 100% {
+                background-color: rgba(153, 27, 27, 0.92);
+                border-color: #f87171;
+            }
+            50% {
+                background-color: rgba(220, 38, 38, 0.98);
+                border-color: #fecaca;
+            }
+        }
+
+        .clock-zero {
+            animation: pulse-alert 0.9s infinite;
+        }
+        .clock-zero .clock-badge {
+            background-color: #ef4444;
+            color: #ffffff;
+        }
+        .clock-zero .clock-status,
+        .clock-zero .clock-digits {
+            color: #ffffff;
+        }
+
+        /* Barra inferior compacta */
+        .bottom-bar {
+            flex-shrink: 0;
+            width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
+            background-color: #020617;
+            border: 1px solid #334155;
+            border-radius: 9999px;
+            padding: 4px 6px;
+        }
+
+        .bar-btn {
+            border: none;
+            border-radius: 9999px;
+            background-color: #1e293b;
+            color: #e2e8f0;
+            font-size: 10px;
+            font-weight: 700;
+            padding: 6px 10px;
+            cursor: pointer;
+            flex-shrink: 0;
+        }
+
+        .bar-btn:active {
+            background-color: #334155;
+        }
+
+        .hint-text {
+            flex: 1;
+            min-width: 0;
+            text-align: center;
+            font-size: 10px;
+            font-weight: 700;
+            color: #fbbf24;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- ==================== PANTALLA 1: CONFIGURACIÓN INICIAL ==================== -->
+    <section id="setup-screen">
+        <div class="setup-card">
+            <div>
+                <h1 class="setup-title">Rosco Doble</h1>
+                <p class="setup-subtitle">Configurá el tiempo inicial de ambos relojes</p>
+            </div>
+
+            <div class="input-group">
+                <label for="time-input" class="input-label">Segundos de arranque</label>
+                <div class="input-row">
+                    <button type="button" class="step-btn" onclick="adjustSeconds(-10)">-10</button>
+                    <input type="number" id="time-input" class="time-input" value="120" min="1" max="9999" inputmode="numeric">
+                    <button type="button" class="step-btn" onclick="adjustSeconds(10)">+10</button>
+                </div>
+            </div>
+
+            <button type="button" class="start-btn" onclick="startGame()">Empezar</button>
+        </div>
+    </section>
+
+    <!-- ==================== PANTALLA 2: TABLERO DE JUEGO ==================== -->
+    <main id="game-screen" class="hidden">
+        <div class="board-grid">
+            <!-- Columna A (Izquierda) -->
+            <div class="player-col">
+                <div class="rosco-stage">
+                    <div id="rosco-a" class="rosco-container">
+                        <span class="rosco-center-label">A</span>
+                    </div>
+                </div>
+                <div id="panel-a" class="clock-box clock-paused">
+                    <div class="clock-header">
+                        <span class="clock-badge">Reloj A</span>
+                        <span id="status-a" class="clock-status">Listo</span>
+                    </div>
+                    <div id="display-a" class="clock-digits">120.0</div>
+                </div>
+            </div>
+
+            <!-- Columna B (Derecha) -->
+            <div class="player-col">
+                <div class="rosco-stage">
+                    <div id="rosco-b" class="rosco-container">
+                        <span class="rosco-center-label">B</span>
+                    </div>
+                </div>
+                <div id="panel-b" class="clock-box clock-paused">
+                    <div class="clock-header">
+                        <span class="clock-badge">Reloj B</span>
+                        <span id="status-b" class="clock-status">Listo</span>
+                    </div>
+                    <div id="display-b" class="clock-digits">120.0</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Barra inferior compacta -->
+        <footer class="bottom-bar">
+            <button type="button" class="bar-btn" onclick="goToSetup(event)">Configurar</button>
+            <span id="hint-text" class="hint-text">Listo · Tocá para iniciar A</span>
+            <button type="button" class="bar-btn" onclick="resetGame(event)">Reiniciar</button>
+        </footer>
+    </main>
+
+    <script>
+        // 25 letras del abecedario español (A-Z con Ñ, sin K ni W)
+        const ROSCO_LETTERS = [
+            'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J',
+            'L', 'M', 'N', 'Ñ', 'O', 'P', 'Q', 'R', 'S', 'T',
+            'U', 'V', 'X', 'Y', 'Z'
+        ];
+
+        // Ciclo exacto de colores: blanco -> amarillo -> azul -> rojo -> blanco
+        const LETTER_STATES = ['state-white', 'state-yellow', 'state-blue', 'state-red'];
+
+        /**
+         * Máquina de estados de los turnos:
+         * 0: Listo -> toque inicia A (1)
+         * 1: A corriendo (verde) -> toque pausa A (2)
+         * 2: Pausa (borde ámbar) -> toque inicia B (3)
+         * 3: B corriendo (azul) -> toque pausa B (4)
+         * 4: Pausa (borde ámbar) -> toque inicia A (1)
+         */
+        let currentState = 0;
+
+        // Tiempos en milisegundos
+        let initialMs = 120000;
+        let remainingMsA = 120000;
+        let remainingMsB = 120000;
+        let lastTickTime = null;
+        let timerId = null;
+
+        // Referencias DOM
+        const setupScreen = document.getElementById('setup-screen');
+        const gameScreen = document.getElementById('game-screen');
+        const timeInput = document.getElementById('time-input');
+        const panelA = document.getElementById('panel-a');
+        const panelB = document.getElementById('panel-b');
+        const statusA = document.getElementById('status-a');
+        const statusB = document.getElementById('status-b');
+        const displayA = document.getElementById('display-a');
+        const displayB = document.getElementById('display-b');
+        const hintText = document.getElementById('hint-text');
+
+        // Construye las 25 letras de un rosco distribuidas en círculo usando porcentajes exactos
+        function buildRosco(containerId) {
+            const container = document.getElementById(containerId);
+            const total = ROSCO_LETTERS.length;
+            const radiusPercent = 43; // Radio ~43% del contenedor cuadrado
+
+            ROSCO_LETTERS.forEach((letter, index) => {
+                // Empieza arriba (-PI/2) en sentido horario
+                const angle = (index / total) * (2 * Math.PI) - Math.PI / 2;
+                const x = 50 + radiusPercent * Math.cos(angle);
+                const y = 50 + radiusPercent * Math.sin(angle);
+
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.textContent = letter;
+                btn.dataset.state = '0';
+                btn.className = 'rosco-letter state-white';
+                btn.style.left = `${x}%`;
+                btn.style.top = `${y}%`;
+
+                btn.addEventListener('click', (event) => {
+                    // No disparar ni pausar los relojes al tocar una letra
+                    event.stopPropagation();
+                    const current = parseInt(btn.dataset.state, 10) || 0;
+                    const next = (current + 1) % LETTER_STATES.length;
+                    btn.classList.remove(LETTER_STATES[current]);
+                    btn.classList.add(LETTER_STATES[next]);
+                    btn.dataset.state = String(next);
+                });
+
+                container.appendChild(btn);
+            });
+        }
+
+        function resetRoscos() {
+            document.querySelectorAll('.rosco-letter').forEach((btn) => {
+                const current = parseInt(btn.dataset.state, 10) || 0;
+                btn.classList.remove(LETTER_STATES[current]);
+                btn.classList.add(LETTER_STATES[0]);
+                btn.dataset.state = '0';
+            });
+        }
+
+        buildRosco('rosco-a');
+        buildRosco('rosco-b');
+
+        // Ajusta el input de segundos desde los botones -10 / +10
+        function adjustSeconds(delta) {
+            const val = parseInt(timeInput.value, 10) || 120;
+            const next = Math.max(1, Math.min(9999, val + delta));
+            timeInput.value = next;
+        }
+
+        // Formatea milisegundos a segundos con 1 decimal
+        function formatTime(ms) {
+            const clamped = Math.max(0, ms);
+            return (clamped / 1000).toFixed(1);
+        }
+
+        function triggerVibration() {
+            if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+                navigator.vibrate([250, 120, 250]);
+            }
+        }
+
+        function stopTimerLoop() {
+            if (timerId !== null) {
+                clearInterval(timerId);
+                timerId = null;
+            }
+            lastTickTime = null;
+        }
+
+        function startTimerLoop() {
+            stopTimerLoop();
+            lastTickTime = performance.now();
+            timerId = setInterval(() => {
+                const now = performance.now();
+                const delta = now - lastTickTime;
+                lastTickTime = now;
+
+                if (currentState === 1) {
+                    remainingMsA = Math.max(0, remainingMsA - delta);
+                    if (remainingMsA <= 0) {
+                        stopTimerLoop();
+                        currentState = 2; // Pasa a pausa tras llegar a 0
+                        triggerVibration();
+                    }
+                } else if (currentState === 3) {
+                    remainingMsB = Math.max(0, remainingMsB - delta);
+                    if (remainingMsB <= 0) {
+                        stopTimerLoop();
+                        currentState = 4; // Pasa a pausa tras llegar a 0
+                        triggerVibration();
+                    }
+                }
+                updateUI();
+            }, 50);
+        }
+
+        // Actualiza los estilos y textos de los relojes y la barra inferior
+        function updateUI() {
+            displayA.textContent = formatTime(remainingMsA);
+            displayB.textContent = formatTime(remainingMsB);
+
+            const aZero = remainingMsA <= 0;
+            const bZero = remainingMsB <= 0;
+
+            panelA.className = 'clock-box';
+            panelB.className = 'clock-box';
+
+            if (currentState === 1) {
+                // A corriendo (verde)
+                panelA.classList.add('clock-active-a');
+                statusA.textContent = 'Corriendo';
+
+                panelB.classList.add(bZero ? 'clock-zero' : 'clock-idle');
+                statusB.textContent = bZero ? '¡Tiempo!' : 'En espera';
+
+                hintText.textContent = 'Turno A · Tocá para pausar';
+                hintText.style.color = '#4ade80';
+            } else if (currentState === 3) {
+                // B corriendo (azul)
+                panelB.classList.add('clock-active-b');
+                statusB.textContent = 'Corriendo';
+
+                panelA.classList.add(aZero ? 'clock-zero' : 'clock-idle');
+                statusA.textContent = aZero ? '¡Tiempo!' : 'En espera';
+
+                hintText.textContent = 'Turno B · Tocá para pausar';
+                hintText.style.color = '#60a5fa';
+            } else {
+                // Listo o Pausa (borde ámbar)
+                panelA.classList.add(aZero ? 'clock-zero' : 'clock-paused');
+                statusA.textContent = aZero ? '¡Tiempo!' : (currentState === 0 ? 'Listo' : 'Pausa');
+
+                panelB.classList.add(bZero ? 'clock-zero' : 'clock-paused');
+                statusB.textContent = bZero ? '¡Tiempo!' : (currentState === 0 ? 'Listo' : 'Pausa');
+
+                if (aZero && bZero) {
+                    hintText.textContent = 'Ambos en 0 · Reiniciá';
+                    hintText.style.color = '#f87171';
+                } else if (currentState === 0) {
+                    hintText.textContent = 'Listo · Tocá para iniciar A';
+                    hintText.style.color = '#fbbf24';
+                } else if (currentState === 2) {
+                    hintText.textContent = 'Pausa · Tocá para iniciar B';
+                    hintText.style.color = '#fbbf24';
+                } else {
+                    hintText.textContent = 'Pausa · Tocá para iniciar A';
+                    hintText.style.color = '#fbbf24';
+                }
+            }
+        }
+
+        // Inicia el juego desde la pantalla de configuración
+        function startGame() {
+            const seconds = parseInt(timeInput.value, 10);
+            initialMs = (Number.isFinite(seconds) && seconds > 0 ? seconds : 120) * 1000;
+            remainingMsA = initialMs;
+            remainingMsB = initialMs;
+            currentState = 0;
+            stopTimerLoop();
+            resetRoscos();
+            setupScreen.classList.add('hidden');
+            gameScreen.classList.remove('hidden');
+            updateUI();
+        }
+
+        // Avanza la secuencia al tocar el fondo o el área de relojes
+        function handleBoardTap() {
+            if (currentState === 0 || currentState === 4) {
+                if (remainingMsA > 0) {
+                    currentState = 1;
+                    startTimerLoop();
+                } else if (remainingMsB > 0) {
+                    currentState = 3;
+                    startTimerLoop();
+                }
+            } else if (currentState === 1) {
+                stopTimerLoop();
+                currentState = 2;
+            } else if (currentState === 2) {
+                if (remainingMsB > 0) {
+                    currentState = 3;
+                    startTimerLoop();
+                } else if (remainingMsA > 0) {
+                    currentState = 1;
+                    startTimerLoop();
+                }
+            } else if (currentState === 3) {
+                stopTimerLoop();
+                currentState = 4;
+            }
+            updateUI();
+        }
+
+        gameScreen.addEventListener('click', handleBoardTap);
+
+        // Reinicia ambos relojes y todas las letras sin activar el tap principal
+        function resetGame(event) {
+            event.stopPropagation();
+            stopTimerLoop();
+            remainingMsA = initialMs;
+            remainingMsB = initialMs;
+            currentState = 0;
+            resetRoscos();
+            updateUI();
+        }
+
+        // Vuelve a la pantalla de configuración sin activar el tap principal
+        function goToSetup(event) {
+            event.stopPropagation();
+            stopTimerLoop();
+            gameScreen.classList.add('hidden');
+            setupScreen.classList.remove('hidden');
+        }
+    </script>
+</body>
+</html>
