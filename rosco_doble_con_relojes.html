@@ -277,6 +277,21 @@
             }
         }
 
+        /* El rosco usa el lado menor del espacio disponible para no deformarse */
+        @supports (width: 1cqmin) {
+            .rosco-stage {
+                container-type: size;
+            }
+
+            .rosco-stage .rosco-container {
+                flex-shrink: 0;
+                width: calc(100cqmin - 14px);
+                height: calc(100cqmin - 14px);
+                max-width: none;
+                max-height: none;
+            }
+        }
+
         /* Letra central tenue (A o B) */
         .rosco-center-label {
             position: absolute;
@@ -342,6 +357,40 @@
         .state-red {
             background-color: #dc2626;
             color: #ffffff;
+        }
+
+        /* Letra que le toca responder a cada equipo */
+        .rosco-letter.current {
+            z-index: 1;
+            transform: translate(-50%, -50%) scale(1.35);
+            box-shadow: 0 0 0 2px #0f172a, 0 0 0 4px #e879f9, 0 0 12px 5px rgba(232, 121, 249, 0.7);
+        }
+
+        /* Botones de respuesta del equipo activo */
+        .answer-bar {
+            flex-shrink: 0;
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 6px;
+        }
+
+        .answer-btn {
+            height: 44px;
+            border: none;
+            border-radius: 12px;
+            font-size: 0.8rem;
+            font-weight: 800;
+            cursor: pointer;
+        }
+
+        .answer-btn:active {
+            transform: scale(0.96);
+        }
+
+        .answer-btn:disabled {
+            opacity: 0.3;
+            cursor: default;
+            transform: none;
         }
 
         /* Recuadro compacto del reloj debajo de cada rosco */
@@ -536,7 +585,8 @@
 
             <div class="setup-help">
                 <p><strong>Relojes:</strong> tocá uno para activarlo; al cambiar al otro, el primero se pausa. Tocá el activo para pausarlo.</p>
-                <p><strong>Rosco:</strong> tocá una letra para avanzar: blanco pendiente → amarillo pasapalabra → azul correcta → rojo incorrecta → blanco.</p>
+                <p><strong>Respuestas:</strong> la letra resaltada es la que toca. Con ✔ el reloj sigue; con ↷ o ✘ se pausa. Las correctas e incorrectas se saltean.</p>
+                <p><strong>Corregir:</strong> tocá una letra del rosco para cambiar: blanco pendiente → amarillo pasapalabra → azul correcta → rojo incorrecta → blanco.</p>
             </div>
 
             <button type="button" class="start-btn" onclick="startGame()">Empezar</button>
@@ -577,6 +627,13 @@
                     <div id="display-b" class="clock-digits">120.0</div>
                 </div>
             </div>
+        </div>
+
+        <!-- Respuestas: se habilitan con un reloj corriendo -->
+        <div class="answer-bar">
+            <button type="button" id="btn-correct" class="answer-btn state-blue" disabled>✔ Correcta</button>
+            <button type="button" id="btn-pass" class="answer-btn state-yellow" disabled>↷ Pasapalabra</button>
+            <button type="button" id="btn-wrong" class="answer-btn state-red" disabled>✘ Incorrecta</button>
         </div>
 
         <!-- Barra inferior compacta -->
@@ -630,6 +687,11 @@
         const displayA = document.getElementById('display-a');
         const displayB = document.getElementById('display-b');
         const hintText = document.getElementById('hint-text');
+        const answerButtons = [
+            { button: document.getElementById('btn-correct'), state: 2 },
+            { button: document.getElementById('btn-pass'), state: 1 },
+            { button: document.getElementById('btn-wrong'), state: 3 }
+        ];
 
         // Construye las 25 letras de un rosco distribuidas en círculo usando porcentajes exactos
         function buildRosco(containerId) {
@@ -637,7 +699,7 @@
             const total = ROSCO_LETTERS.length;
             const radiusPercent = 43; // Radio ~43% del contenedor cuadrado
 
-            ROSCO_LETTERS.forEach((letter, index) => {
+            return ROSCO_LETTERS.map((letter, index) => {
                 // Empieza arriba (-PI/2) en sentido horario
                 const angle = (index / total) * (2 * Math.PI) - Math.PI / 2;
                 const x = 50 + radiusPercent * Math.cos(angle);
@@ -655,27 +717,83 @@
                     // No disparar ni pausar los relojes al tocar una letra
                     event.stopPropagation();
                     const current = parseInt(btn.dataset.state, 10) || 0;
-                    const next = (current + 1) % LETTER_STATES.length;
-                    btn.classList.remove(LETTER_STATES[current]);
-                    btn.classList.add(LETTER_STATES[next]);
-                    btn.dataset.state = String(next);
+                    setLetterState(btn, (current + 1) % LETTER_STATES.length);
+                    const player = activePlayer();
+                    if (player && currentLetterIndex(player) < 0) {
+                        pauseClock();
+                    }
+                    updateUI();
                 });
 
                 container.appendChild(btn);
+                return btn;
             });
+        }
+
+        function setLetterState(btn, state) {
+            const current = parseInt(btn.dataset.state, 10) || 0;
+            btn.classList.remove(LETTER_STATES[current]);
+            btn.classList.add(LETTER_STATES[state]);
+            btn.dataset.state = String(state);
         }
 
         function resetRoscos() {
-            document.querySelectorAll('.rosco-letter').forEach((btn) => {
-                const current = parseInt(btn.dataset.state, 10) || 0;
-                btn.classList.remove(LETTER_STATES[current]);
-                btn.classList.add(LETTER_STATES[0]);
-                btn.dataset.state = '0';
+            Object.values(roscos).forEach((rosco) => {
+                rosco.buttons.forEach((btn) => setLetterState(btn, 0));
+                rosco.next = 0;
             });
         }
 
-        buildRosco('rosco-a');
-        buildRosco('rosco-b');
+        // "next" es la posición desde la que se busca la próxima letra pendiente
+        const roscos = {
+            A: { buttons: buildRosco('rosco-a'), next: 0 },
+            B: { buttons: buildRosco('rosco-b'), next: 0 }
+        };
+
+        // Primera letra pendiente (blanca o amarilla) en sentido horario; -1 si no queda ninguna
+        function currentLetterIndex(player) {
+            const { buttons, next } = roscos[player];
+            for (let offset = 0; offset < buttons.length; offset++) {
+                const index = (next + offset) % buttons.length;
+                const state = buttons[index].dataset.state;
+                if (state === '0' || state === '1') {
+                    return index;
+                }
+            }
+            return -1;
+        }
+
+        function activePlayer() {
+            if (currentState === 1) return 'A';
+            if (currentState === 3) return 'B';
+            return null;
+        }
+
+        function pauseClock() {
+            stopTimerLoop();
+            currentState = currentState === 1 ? 2 : 4;
+        }
+
+        function answerCurrentLetter(state) {
+            const player = activePlayer();
+            if (!player) {
+                return;
+            }
+            const rosco = roscos[player];
+            const index = currentLetterIndex(player);
+            setLetterState(rosco.buttons[index], state);
+            rosco.next = (index + 1) % rosco.buttons.length;
+
+            // Solo una respuesta correcta deja el reloj corriendo, si quedan letras
+            if (state !== 2 || currentLetterIndex(player) < 0) {
+                pauseClock();
+            }
+            updateUI();
+        }
+
+        answerButtons.forEach(({ button, state }) => {
+            button.addEventListener('click', () => answerCurrentLetter(state));
+        });
 
         // Ajusta el input de segundos desde los botones -10 / +10
         function adjustSeconds(delta) {
@@ -796,13 +914,26 @@
             panelA.className = 'clock-box';
             panelB.className = 'clock-box';
 
+            const indexA = currentLetterIndex('A');
+            const indexB = currentLetterIndex('B');
+            const aDone = indexA < 0;
+            const bDone = indexB < 0;
+            const aOut = aZero || aDone;
+            const bOut = bZero || bDone;
+
+            roscos.A.buttons.forEach((btn, i) => btn.classList.toggle('current', !aZero && i === indexA));
+            roscos.B.buttons.forEach((btn, i) => btn.classList.toggle('current', !bZero && i === indexB));
+            answerButtons.forEach(({ button }) => {
+                button.disabled = activePlayer() === null;
+            });
+
             if (currentState === 1) {
                 // A corriendo (verde)
                 panelA.classList.add('clock-active-a');
                 statusA.textContent = 'Corriendo';
 
                 panelB.classList.add(bZero ? 'clock-zero' : 'clock-idle');
-                statusB.textContent = bZero ? '¡Tiempo!' : 'En espera';
+                statusB.textContent = bZero ? '¡Tiempo!' : (bDone ? 'Completó' : 'En espera');
 
                 hintText.textContent = 'Reloj A activo · Tocá A para pausar, B para cambiar';
                 hintText.style.color = '#4ade80';
@@ -812,26 +943,26 @@
                 statusB.textContent = 'Corriendo';
 
                 panelA.classList.add(aZero ? 'clock-zero' : 'clock-idle');
-                statusA.textContent = aZero ? '¡Tiempo!' : 'En espera';
+                statusA.textContent = aZero ? '¡Tiempo!' : (aDone ? 'Completó' : 'En espera');
 
                 hintText.textContent = 'Reloj B activo · Tocá B para pausar, A para cambiar';
                 hintText.style.color = '#60a5fa';
             } else {
                 // Listo o Pausa (borde ámbar)
                 panelA.classList.add(aZero ? 'clock-zero' : 'clock-paused');
-                statusA.textContent = aZero ? '¡Tiempo!' : (currentState === 0 ? 'Listo' : 'Pausa');
+                statusA.textContent = aZero ? '¡Tiempo!' : (aDone ? 'Completó' : (currentState === 0 ? 'Listo' : 'Pausa'));
 
                 panelB.classList.add(bZero ? 'clock-zero' : 'clock-paused');
-                statusB.textContent = bZero ? '¡Tiempo!' : (currentState === 0 ? 'Listo' : 'Pausa');
+                statusB.textContent = bZero ? '¡Tiempo!' : (bDone ? 'Completó' : (currentState === 0 ? 'Listo' : 'Pausa'));
 
-                if (aZero && bZero) {
-                    hintText.textContent = 'Ambos en 0 · Reiniciá';
+                if (aOut && bOut) {
+                    hintText.textContent = 'Juego terminado · Reiniciá';
                     hintText.style.color = '#f87171';
-                } else if (aZero) {
-                    hintText.textContent = 'A en 0 · Tocá el reloj B';
+                } else if (aOut) {
+                    hintText.textContent = `${aZero ? 'A en 0' : 'A completó'} · Tocá el reloj B`;
                     hintText.style.color = '#fbbf24';
-                } else if (bZero) {
-                    hintText.textContent = 'B en 0 · Tocá el reloj A';
+                } else if (bOut) {
+                    hintText.textContent = `${bZero ? 'B en 0' : 'B completó'} · Tocá el reloj A`;
                     hintText.style.color = '#fbbf24';
                 } else if (currentState === 0) {
                     hintText.textContent = 'Listo · Tocá el reloj A o B';
@@ -871,7 +1002,7 @@
             const pausedState = isPlayerA ? 2 : 4;
             const remainingMs = isPlayerA ? remainingMsA : remainingMsB;
 
-            if (remainingMs <= 0) {
+            if (remainingMs <= 0 || currentLetterIndex(player) < 0) {
                 return;
             }
 
