@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <!-- Evita zoom accidental al tocar rápido y adapta a la pantalla del celular -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Reloj Doble Alternado</title>
+    <!-- Tailwind CSS para estilos modernos y responsivos -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Evita el retraso de 300ms en móviles, la selección de texto y el efecto de rebote */
+        html, body {
+            height: 100dvh;
+            max-height: 100vh;
+            width: 100%;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            touch-action: manipulation;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-tap-highlight-color: transparent;
+            overscroll-behavior: none;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        }
+        /* Números de ancho fijo para que el tiempo no tiemble al descontar */
+        .tabular-nums {
+            font-variant-numeric: tabular-nums;
+        }
+        /* Tamaños adaptativos compactos para iframe de Google Sites */
+        .clock-digits {
+            font-size: clamp(2.5rem, 15vw, 5.25rem);
+            line-height: 1;
+        }
+        .setup-title {
+            font-size: clamp(1.1rem, 4.5vw, 1.35rem);
+        }
+        .compact-input {
+            font-size: clamp(1.2rem, 5vw, 1.65rem);
+        }
+        /* Animación sutil para cuando un reloj llega a 0 */
+        @keyframes pulse-alert {
+            0%, 100% { background-color: rgba(153, 27, 27, 0.85); }
+            50% { background-color: rgba(220, 38, 38, 0.95); }
+        }
+        .time-up {
+            animation: pulse-alert 1s infinite;
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 h-[100dvh] max-h-[100vh] w-full overflow-hidden flex flex-col">
+
+    <!-- ==================== PANTALLA 1: CONFIGURACIÓN ==================== -->
+    <div id="setup-screen" class="flex-1 flex flex-col items-center justify-center p-2 w-full max-w-sm mx-auto min-h-0">
+        <div class="w-full bg-slate-900 border border-slate-800 rounded-2xl p-3 shadow-2xl flex flex-col gap-2.5">
+            <div class="text-center">
+                <h1 class="setup-title font-bold tracking-tight text-white">Reloj Doble</h1>
+                <p class="text-slate-400 text-[11px] leading-tight mt-0.5">Tiempo inicial en segundos</p>
+            </div>
+
+            <!-- Input principal (para ambos relojes) -->
+            <div id="shared-input-container" class="flex flex-col gap-1">
+                <label for="time-both" class="text-[10px] font-semibold uppercase tracking-wider text-slate-400 text-center">
+                    Segundos para A y B
+                </label>
+                <div class="flex items-center gap-1.5">
+                    <button type="button" onclick="adjustInput('time-both', -10)" class="w-10 h-10 rounded-xl bg-slate-800 active:bg-slate-700 text-sm font-bold text-slate-200 flex items-center justify-center transition">-10</button>
+                    <input type="number" id="time-both" value="60" min="1" max="9999" inputmode="numeric"
+                        class="compact-input flex-1 h-10 bg-slate-950 border-2 border-slate-700 focus:border-emerald-500 rounded-xl text-center font-bold text-white outline-none tabular-nums">
+                    <button type="button" onclick="adjustInput('time-both', 10)" class="w-10 h-10 rounded-xl bg-slate-800 active:bg-slate-700 text-sm font-bold text-slate-200 flex items-center justify-center transition">+10</button>
+                </div>
+            </div>
+
+            <!-- Opción para configurar A y B por separado -->
+            <div class="flex items-center justify-center">
+                <button type="button" id="toggle-separate-btn" onclick="toggleSeparateInputs()"
+                    class="text-[11px] font-medium text-emerald-400 hover:text-emerald-300 underline underline-offset-2 py-0.5 px-1">
+                    Configurar A y B por separado
+                </button>
+            </div>
+
+            <!-- Inputs separados (ocultos por defecto) -->
+            <div id="separate-inputs-container" class="hidden grid grid-cols-2 gap-2">
+                <div class="flex flex-col gap-1">
+                    <label for="time-a" class="text-[10px] font-semibold uppercase tracking-wider text-emerald-400 text-center">Reloj A (seg)</label>
+                    <input type="number" id="time-a" value="60" min="1" max="9999" inputmode="numeric"
+                        class="compact-input w-full h-10 bg-slate-950 border-2 border-slate-700 focus:border-emerald-500 rounded-xl text-center font-bold text-white outline-none tabular-nums">
+                </div>
+                <div class="flex flex-col gap-1">
+                    <label for="time-b" class="text-[10px] font-semibold uppercase tracking-wider text-sky-400 text-center">Reloj B (seg)</label>
+                    <input type="number" id="time-b" value="60" min="1" max="9999" inputmode="numeric"
+                        class="compact-input w-full h-10 bg-slate-950 border-2 border-slate-700 focus:border-sky-500 rounded-xl text-center font-bold text-white outline-none tabular-nums">
+                </div>
+            </div>
+
+            <!-- Botones de accesos rápidos -->
+            <div class="flex justify-center gap-1.5 flex-wrap">
+                <button type="button" onclick="setQuickTime(30)" class="px-2.5 py-1 rounded-lg bg-slate-800/80 active:bg-slate-700 text-[11px] font-semibold text-slate-300">30s</button>
+                <button type="button" onclick="setQuickTime(60)" class="px-2.5 py-1 rounded-lg bg-slate-800/80 active:bg-slate-700 text-[11px] font-semibold text-slate-300">60s</button>
+                <button type="button" onclick="setQuickTime(120)" class="px-2.5 py-1 rounded-lg bg-slate-800/80 active:bg-slate-700 text-[11px] font-semibold text-slate-300">120s</button>
+                <button type="button" onclick="setQuickTime(300)" class="px-2.5 py-1 rounded-lg bg-slate-800/80 active:bg-slate-700 text-[11px] font-semibold text-slate-300">5 min</button>
+            </div>
+
+            <!-- Mensaje de error inline (sin usar alert) -->
+            <p id="setup-error" class="hidden text-center text-xs text-rose-400 font-medium"></p>
+
+            <!-- Botón principal Empezar -->
+            <button type="button" onclick="startApp()"
+                class="w-full h-11 mt-0.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] text-white text-base font-bold tracking-wide shadow-lg shadow-emerald-900/40 transition">
+                Empezar
+            </button>
+        </div>
+    </div>
+
+    <!-- ==================== PANTALLA 2: RELOJES ==================== -->
+    <div id="clocks-screen" class="hidden flex-1 flex flex-col w-full h-full min-h-0 relative cursor-pointer">
+        
+        <!-- Panel Reloj A -->
+        <div id="panel-a" class="flex-1 min-h-0 flex flex-col items-center justify-center relative border-b-2 border-slate-800 bg-slate-900/60 transition-colors duration-200 px-2 py-2">
+            <span id="badge-a" class="absolute top-2 left-2 text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 rounded-full bg-slate-800 text-slate-400">
+                Reloj A
+            </span>
+            <span id="status-a" class="absolute top-2 right-2 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                Listo
+            </span>
+            <div id="display-a" class="clock-digits font-black tracking-tight tabular-nums text-slate-200">
+                60.0
+            </div>
+        </div>
+
+        <!-- Barra central flotante con controles secundarios y guía -->
+        <div class="relative h-0 z-20 flex items-center justify-center">
+            <div class="bg-slate-950/95 backdrop-blur-md border border-slate-700/80 rounded-full px-2 py-1 shadow-2xl flex items-center gap-2 max-w-[96vw]">
+                <!-- Botón Configurar (stopPropagation evita activar el toque principal) -->
+                <button type="button" onclick="goToSetup(event)" aria-label="Configurar"
+                    class="px-2 py-1 rounded-full bg-slate-800 active:bg-slate-700 text-[10px] font-semibold text-slate-200 transition shrink-0">
+                    Configurar
+                </button>
+
+                <!-- Guía de estado actual -->
+                <span id="hint-text" class="text-[10px] font-bold text-amber-400 px-0.5 whitespace-nowrap truncate">
+                    Tocá para iniciar A
+                </span>
+
+                <!-- Botón Reiniciar (stopPropagation evita activar el toque principal) -->
+                <button type="button" onclick="resetClocks(event)" aria-label="Reiniciar"
+                    class="px-2 py-1 rounded-full bg-slate-800 active:bg-slate-700 text-[10px] font-semibold text-slate-200 transition shrink-0">
+                    Reiniciar
+                </button>
+            </div>
+        </div>
+
+        <!-- Panel Reloj B -->
+        <div id="panel-b" class="flex-1 min-h-0 flex flex-col items-center justify-center relative border-t-2 border-slate-800 bg-slate-900/60 transition-colors duration-200 px-2 py-2">
+            <span id="badge-b" class="absolute bottom-2 left-2 text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 rounded-full bg-slate-800 text-slate-400">
+                Reloj B
+            </span>
+            <span id="status-b" class="absolute bottom-2 right-2 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                Listo
+            </span>
+            <div id="display-b" class="clock-digits font-black tracking-tight tabular-nums text-slate-200">
+                60.0
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * Máquina de estados exacta solicitada:
+         * 0: Listo (ambos en tiempo inicial) -> tap inicia A (estado 1)
+         * 1: A corriendo -> tap pausa A (estado 2)
+         * 2: Pausado después de A -> tap inicia B (estado 3)
+         * 3: B corriendo -> tap pausa B (estado 4)
+         * 4: Pausado después de B -> tap inicia A (estado 1)
+         */
+        let currentState = 0;
+
+        // Tiempos en milisegundos para mayor precisión
+        let initialMsA = 60000;
+        let initialMsB = 60000;
+        let remainingMsA = 60000;
+        let remainingMsB = 60000;
+
+        let separateMode = false;
+        let timerInterval = null;
+        let lastTickTime = 0;
+
+        // Referencias al DOM
+        const setupScreen = document.getElementById('setup-screen');
+        const clocksScreen = document.getElementById('clocks-screen');
+        const sharedContainer = document.getElementById('shared-input-container');
+        const separateContainer = document.getElementById('separate-inputs-container');
+        const toggleSeparateBtn = document.getElementById('toggle-separate-btn');
+        const setupError = document.getElementById('setup-error');
+
+        const panelA = document.getElementById('panel-a');
+        const panelB = document.getElementById('panel-b');
+        const badgeA = document.getElementById('badge-a');
+        const badgeB = document.getElementById('badge-b');
+        const statusA = document.getElementById('status-a');
+        const statusB = document.getElementById('status-b');
+        const displayA = document.getElementById('display-a');
+        const displayB = document.getElementById('display-b');
+        const hintText = document.getElementById('hint-text');
+
+        // Formatea milisegundos a segundos con 1 decimal (ej. 59.4)
+        function formatTime(ms) {
+            const clamped = Math.max(0, ms);
+            const seconds = clamped / 1000;
+            if (seconds >= 10) {
+                return seconds.toFixed(1);
+            }
+            return seconds.toFixed(2);
+        }
+
+        // Ajusta el valor de un input numérico
+        function adjustInput(id, delta) {
+            const input = document.getElementById(id);
+            const val = parseInt(input.value, 10) || 0;
+            input.value = Math.max(1, val + delta);
+        }
+
+        // Aplica tiempos rápidos desde los botones de acceso directo
+        function setQuickTime(seconds) {
+            document.getElementById('time-both').value = seconds;
+            document.getElementById('time-a').value = seconds;
+            document.getElementById('time-b').value = seconds;
+        }
+
+        // Alterna entre modo compartido y modo separado para A y B
+        function toggleSeparateInputs() {
+            separateMode = !separateMode;
+            if (separateMode) {
+                const sharedVal = parseInt(document.getElementById('time-both').value, 10) || 60;
+                document.getElementById('time-a').value = sharedVal;
+                document.getElementById('time-b').value = sharedVal;
+                sharedContainer.classList.add('hidden');
+                separateContainer.classList.remove('hidden');
+                toggleSeparateBtn.textContent = 'Usar el mismo tiempo para ambos';
+            } else {
+                sharedContainer.classList.remove('hidden');
+                separateContainer.classList.add('hidden');
+                toggleSeparateBtn.textContent = 'Configurar A y B por separado';
+            }
+        }
+
+        // Valida la configuración y pasa a la pantalla de relojes
+        function startApp() {
+            let secA, secB;
+            if (separateMode) {
+                secA = parseFloat(document.getElementById('time-a').value);
+                secB = parseFloat(document.getElementById('time-b').value);
+            } else {
+                secA = parseFloat(document.getElementById('time-both').value);
+                secB = secA;
+            }
+
+            if (isNaN(secA) || secA <= 0 || isNaN(secB) || secB <= 0) {
+                setupError.textContent = 'Ingresa un tiempo válido mayor a 0 segundos.';
+                setupError.classList.remove('hidden');
+                return;
+            }
+
+            setupError.classList.add('hidden');
+            initialMsA = secA * 1000;
+            initialMsB = secB * 1000;
+
+            stopTimerLoop();
+            remainingMsA = initialMsA;
+            remainingMsB = initialMsB;
+            currentState = 0;
+
+            setupScreen.classList.add('hidden');
+            clocksScreen.classList.remove('hidden');
+            updateUI();
+        }
+
+        // Detiene el intervalo de actualización
+        function stopTimerLoop() {
+            if (timerInterval !== null) {
+                clearInterval(timerInterval);
+                timerInterval = null;
+            }
+        }
+
+        // Inicia el bucle de cuenta regresiva usando Date.now() para precisión real
+        function startTimerLoop() {
+            stopTimerLoop();
+            lastTickTime = Date.now();
+            timerInterval = setInterval(() => {
+                const now = Date.now();
+                const delta = now - lastTickTime;
+                lastTickTime = now;
+
+                if (currentState === 1) {
+                    remainingMsA -= delta;
+                    if (remainingMsA <= 0) {
+                        remainingMsA = 0;
+                        handleTimeUp('A');
+                    }
+                } else if (currentState === 3) {
+                    remainingMsB -= delta;
+                    if (remainingMsB <= 0) {
+                        remainingMsB = 0;
+                        handleTimeUp('B');
+                    }
+                }
+
+                displayA.textContent = formatTime(remainingMsA);
+                displayB.textContent = formatTime(remainingMsB);
+            }, 33); // ~30 fps
+        }
+
+        // Avisa visualmente y con vibración cuando un reloj llega a 0
+        function handleTimeUp(clock) {
+            stopTimerLoop();
+            if (navigator.vibrate) {
+                navigator.vibrate([200, 100, 200, 100, 400]);
+            }
+            if (clock === 'A') {
+                currentState = 2; // Queda pausado después de A
+            } else {
+                currentState = 4; // Queda pausado después de B
+            }
+            updateUI();
+        }
+
+        // Maneja el toque en cualquier parte de la pantalla de relojes
+        clocksScreen.addEventListener('click', () => {
+            if (currentState === 0) {
+                if (remainingMsA > 0) {
+                    currentState = 1;
+                    startTimerLoop();
+                }
+            } else if (currentState === 1) {
+                stopTimerLoop();
+                currentState = 2;
+            } else if (currentState === 2) {
+                if (remainingMsB > 0) {
+                    currentState = 3;
+                    startTimerLoop();
+                } else if (remainingMsA > 0) {
+                    // Si B ya está en 0 pero A tiene tiempo, pasa a A
+                    currentState = 1;
+                    startTimerLoop();
+                }
+            } else if (currentState === 3) {
+                stopTimerLoop();
+                currentState = 4;
+            } else if (currentState === 4) {
+                if (remainingMsA > 0) {
+                    currentState = 1;
+                    startTimerLoop();
+                } else if (remainingMsB > 0) {
+                    currentState = 3;
+                    startTimerLoop();
+                }
+            }
+            updateUI();
+        });
+
+        // Actualiza colores, bordes, etiquetas y guía según el estado actual
+        function updateUI() {
+            displayA.textContent = formatTime(remainingMsA);
+            displayB.textContent = formatTime(remainingMsB);
+
+            // Reset de clases visuales
+            panelA.className = 'flex-1 min-h-0 flex flex-col items-center justify-center relative border-b-2 transition-colors duration-200 px-2 py-2';
+            panelB.className = 'flex-1 min-h-0 flex flex-col items-center justify-center relative border-t-2 transition-colors duration-200 px-2 py-2';
+            badgeA.className = 'absolute top-2 left-2 text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 rounded-full';
+            badgeB.className = 'absolute bottom-2 left-2 text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 rounded-full';
+            displayA.className = 'clock-digits font-black tracking-tight tabular-nums';
+            displayB.className = 'clock-digits font-black tracking-tight tabular-nums';
+
+            const aZero = remainingMsA <= 0;
+            const bZero = remainingMsB <= 0;
+
+            if (currentState === 1) {
+                // A corriendo
+                panelA.classList.add('bg-emerald-950/80', 'border-emerald-400');
+                badgeA.classList.add('bg-emerald-500', 'text-slate-950');
+                statusA.textContent = 'Corriendo';
+                statusA.className = 'absolute top-2 right-2 text-[10px] font-bold uppercase tracking-wider text-emerald-400';
+                displayA.classList.add('text-white');
+
+                panelB.classList.add(bZero ? 'time-up' : 'bg-slate-900/40', 'border-slate-800');
+                badgeB.classList.add('bg-slate-800', 'text-slate-500');
+                statusB.textContent = bZero ? '¡Tiempo!' : 'En espera';
+                statusB.className = 'absolute bottom-2 right-2 text-[10px] font-semibold uppercase tracking-wider ' + (bZero ? 'text-white' : 'text-slate-600');
+                displayB.classList.add(bZero ? 'text-white' : 'text-slate-600');
+
+                hintText.textContent = 'Tocá para pausar A';
+                hintText.className = 'text-[10px] font-bold text-emerald-400 px-0.5 whitespace-nowrap truncate';
+            } else if (currentState === 3) {
+                // B corriendo
+                panelB.classList.add('bg-sky-950/80', 'border-sky-400');
+                badgeB.classList.add('bg-sky-400', 'text-slate-950');
+                statusB.textContent = 'Corriendo';
+                statusB.className = 'absolute bottom-2 right-2 text-[10px] font-bold uppercase tracking-wider text-sky-400';
+                displayB.classList.add('text-white');
+
+                panelA.classList.add(aZero ? 'time-up' : 'bg-slate-900/40', 'border-slate-800');
+                badgeA.classList.add('bg-slate-800', 'text-slate-500');
+                statusA.textContent = aZero ? '¡Tiempo!' : 'En espera';
+                statusA.className = 'absolute top-2 right-2 text-[10px] font-semibold uppercase tracking-wider ' + (aZero ? 'text-white' : 'text-slate-600');
+                displayA.classList.add(aZero ? 'text-white' : 'text-slate-600');
+
+                hintText.textContent = 'Tocá para pausar B';
+                hintText.className = 'text-[10px] font-bold text-sky-400 px-0.5 whitespace-nowrap truncate';
+            } else {
+                // Estados pausados o listo (0, 2, 4)
+                panelA.classList.add(aZero ? 'time-up' : 'bg-slate-900/80', aZero ? 'border-rose-500' : 'border-amber-500/40');
+                badgeA.classList.add(aZero ? 'bg-rose-500' : 'bg-slate-800', aZero ? 'text-white' : 'text-slate-300');
+                statusA.textContent = aZero ? '¡Tiempo!' : (currentState === 0 ? 'Listo' : 'Pausado');
+                statusA.className = 'absolute top-2 right-2 text-[10px] font-semibold uppercase tracking-wider ' + (aZero ? 'text-white' : 'text-amber-400');
+                displayA.classList.add(aZero ? 'text-white' : 'text-slate-200');
+
+                panelB.classList.add(bZero ? 'time-up' : 'bg-slate-900/80', bZero ? 'border-rose-500' : 'border-amber-500/40');
+                badgeB.classList.add(bZero ? 'bg-rose-500' : 'bg-slate-800', bZero ? 'text-white' : 'text-slate-300');
+                statusB.textContent = bZero ? '¡Tiempo!' : (currentState === 0 ? 'Listo' : 'Pausado');
+                statusB.className = 'absolute bottom-2 right-2 text-[10px] font-semibold uppercase tracking-wider ' + (bZero ? 'text-white' : 'text-amber-400');
+                displayB.classList.add(bZero ? 'text-white' : 'text-slate-200');
+
+                if (aZero && bZero) {
+                    hintText.textContent = 'Ambos en 0 · Reiniciá';
+                    hintText.className = 'text-[10px] font-bold text-rose-400 px-0.5 whitespace-nowrap truncate';
+                } else if (currentState === 0) {
+                    hintText.textContent = 'Tocá para iniciar A';
+                    hintText.className = 'text-[10px] font-bold text-amber-400 px-0.5 whitespace-nowrap truncate';
+                } else if (currentState === 4) {
+                    hintText.textContent = 'Pausa · Tocá para iniciar A';
+                    hintText.className = 'text-[10px] font-bold text-amber-400 px-0.5 whitespace-nowrap truncate';
+                } else if (currentState === 2) {
+                    hintText.textContent = 'Pausa · Tocá para iniciar B';
+                    hintText.className = 'text-[10px] font-bold text-amber-400 px-0.5 whitespace-nowrap truncate';
+                }
+            }
+        }
+
+        // Reinicia ambos relojes sin disparar el toque principal
+        function resetClocks(event) {
+            event.stopPropagation();
+            stopTimerLoop();
+            remainingMsA = initialMsA;
+            remainingMsB = initialMsB;
+            currentState = 0;
+            updateUI();
+        }
+
+        // Vuelve a la pantalla de configuración sin disparar el toque principal
+        function goToSetup(event) {
+            event.stopPropagation();
+            stopTimerLoop();
+            clocksScreen.classList.add('hidden');
+            setupScreen.classList.remove('hidden');
+        }
+    </script>
+</body>
+</html>
