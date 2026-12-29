@@ -179,6 +179,16 @@
             gap: 6px;
         }
 
+        .player-col-a {
+            background-color: rgba(20, 83, 45, 0.3);
+            border-color: rgba(74, 222, 128, 0.75);
+        }
+
+        .player-col-b {
+            background-color: rgba(30, 58, 138, 0.32);
+            border-color: rgba(96, 165, 250, 0.8);
+        }
+
         /* Contenedor flexible que centra el rosco cuadrado */
         .rosco-stage {
             flex: 1;
@@ -203,6 +213,18 @@
         @media (orientation: landscape) {
             .rosco-container {
                 max-width: min(44vw, 56vh);
+            }
+        }
+
+        @media (max-width: 600px) and (orientation: portrait) {
+            .board-grid {
+                grid-template-columns: 1fr;
+                grid-template-rows: repeat(2, minmax(0, 1fr));
+                gap: 8px;
+            }
+
+            .rosco-container {
+                max-width: min(84vw, 42vh);
             }
         }
 
@@ -452,7 +474,7 @@
     <main id="game-screen" class="hidden">
         <div class="board-grid">
             <!-- Columna A (Izquierda) -->
-            <div class="player-col">
+            <div class="player-col player-col-a">
                 <div class="rosco-stage">
                     <div id="rosco-a" class="rosco-container">
                         <span class="rosco-center-label">A</span>
@@ -468,7 +490,7 @@
             </div>
 
             <!-- Columna B (Derecha) -->
-            <div class="player-col">
+            <div class="player-col player-col-b">
                 <div class="rosco-stage">
                     <div id="rosco-b" class="rosco-container">
                         <span class="rosco-center-label">B</span>
