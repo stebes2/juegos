@@ -443,6 +443,39 @@
             color: #f8fafc;
         }
 
+        /* Tiempo y marcador de cada equipo, uno al lado del otro */
+        .clock-body {
+            width: 100%;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            column-gap: 6px;
+        }
+
+        .score {
+            display: flex;
+            gap: 4px;
+        }
+
+        .score-chip {
+            min-width: 48px;
+            padding: 2px 4px;
+            border-radius: 8px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            font-size: 8px;
+            font-weight: 700;
+            text-transform: uppercase;
+        }
+
+        .score-chip b {
+            font-size: 1.1rem;
+            line-height: 1.1;
+            font-variant-numeric: tabular-nums;
+        }
+
         /* Estados visuales de los relojes */
         .clock-active-a {
             --glow: #4ade80;
@@ -623,7 +656,14 @@
                         <span class="clock-badge">Reloj A</span>
                         <span id="status-a" class="clock-status">Listo</span>
                     </div>
-                    <div id="display-a" class="clock-digits">120.0</div>
+                    <div class="clock-body">
+                        <div id="display-a" class="clock-digits">120.0</div>
+                        <div class="score">
+                            <span class="score-chip state-blue"><b id="correct-a">0</b>Bien</span>
+                            <span class="score-chip state-white"><b id="pending-a">25</b>Faltan</span>
+                            <span class="score-chip state-red"><b id="wrong-a">0</b>Mal</span>
+                        </div>
+                    </div>
                 </div>
             </div>
 
@@ -639,7 +679,14 @@
                         <span class="clock-badge">Reloj B</span>
                         <span id="status-b" class="clock-status">Listo</span>
                     </div>
-                    <div id="display-b" class="clock-digits">120.0</div>
+                    <div class="clock-body">
+                        <div id="display-b" class="clock-digits">120.0</div>
+                        <div class="score">
+                            <span class="score-chip state-blue"><b id="correct-b">0</b>Bien</span>
+                            <span class="score-chip state-white"><b id="pending-b">25</b>Faltan</span>
+                            <span class="score-chip state-red"><b id="wrong-b">0</b>Mal</span>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
@@ -932,8 +979,18 @@
             }, 50);
         }
 
+        function updateScore(player) {
+            const suffix = player.toLowerCase();
+            const count = (state) => roscos[player].buttons.filter((btn) => btn.dataset.state === state).length;
+            document.getElementById(`correct-${suffix}`).textContent = count('2');
+            document.getElementById(`pending-${suffix}`).textContent = count('0') + count('1');
+            document.getElementById(`wrong-${suffix}`).textContent = count('3');
+        }
+
         // Actualiza los estilos y textos de los relojes y la barra inferior
         function updateUI() {
+            updateScore('A');
+            updateScore('B');
             displayA.textContent = formatTime(remainingMsA);
             displayB.textContent = formatTime(remainingMsB);
 
