@@ -210,9 +210,17 @@ test('El panel privado muestra la pregunta y deshabilita respuestas en pausa o s
     vm.runInContext(hostScript.slice(hostScript.indexOf('function renderLive('), hostScript.indexOf("window.addEventListener('message'")), context);
     context.renderLive();
     assert.match(elements['live-title'].textContent, /Azul.*Sobre 1.*Letra A/);
-    assert.ok(elements['live-question'].textContent.includes(data.sobres[0].preguntas[0].pregunta));
+    assert.equal(elements['live-question'].textContent, `Empieza con la A: ${data.sobres[0].preguntas[0].pregunta}`);
     assert.ok(elements['live-answer'].textContent.includes(data.sobres[0].preguntas[0].respuesta));
     assert.ok(buttons.every((button) => !button.disabled));
+    const containedIndex = data.sobres[1].preguntas.findIndex((question) => question.tipo === 'contiene');
+    const contained = data.sobres[1].preguntas[containedIndex];
+    context.envelopes = [data.sobres[1]];
+    context.liveState.envelope = 2;
+    context.liveState.index = containedIndex;
+    context.liveState.letter = contained.letra;
+    context.renderLive();
+    assert.equal(elements['live-question'].textContent, `Contiene la ${contained.letra}: ${contained.pregunta}`);
     context.liveState.active = false;
     context.renderLive();
     assert.ok(buttons.every((button) => button.disabled));

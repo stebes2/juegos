@@ -99,7 +99,8 @@
             } else {
                 heading = `${liveState.team} · Sobre ${liveState.envelope} · Letra ${liveState.letter}${liveState.active ? '' : ' · Pausa'}`;
                 if (validQuestion) {
-                    questionContent = `${question.tipo}: ${question.pregunta}`;
+                    const clue = question.tipo === 'empieza con' ? 'Empieza con la' : 'Contiene la';
+                    questionContent = `${clue} ${question.letra}: ${question.pregunta}`;
                     answerContent = `Respuesta: ${question.respuesta}`;
                 } else {
                     questionContent = 'Cargá rosco_sobres.json para ver la pregunta.';
