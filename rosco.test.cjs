@@ -14,15 +14,17 @@ vm.runInContext(
 );
 const data = JSON.parse(read('rosco_sobres.json'));
 
-test('Los diez sobres tienen 25 preguntas válidas en el orden del rosco', () => {
+test('Los veinte sobres tienen 25 preguntas válidas en el orden del rosco', () => {
     const result = validationContext.validate(data);
-    assert.equal(result.length, 10);
-    assert.equal(result.reduce((total, envelope) => total + envelope.preguntas.length, 0), 250);
+    assert.equal(result.length, 20);
+    assert.equal(result.reduce((total, envelope) => total + envelope.preguntas.length, 0), 500);
 });
 
 test('El anfitrión rechaza sobres duplicados, preguntas incompletas y respuestas incompatibles', () => {
     for (const mutate of [
         (copy) => { copy.sobres[1].numero = 1; },
+        (copy) => { copy.sobres = copy.sobres.slice(0, 10); },
+        (copy) => { copy.sobres[19].numero = 21; },
         (copy) => { copy.sobres[0].preguntas.pop(); },
         (copy) => { copy.sobres[0].preguntas[0].respuesta = 'Incorrecta'; },
         (copy) => { copy.sobres[0].preguntas[0].tipo = 'otro'; }
@@ -61,7 +63,7 @@ test('El JSON pegado se valida y un error conserva los sobres anteriores', () =>
     );
     handler();
     assert.equal(applied, 1);
-    assert.equal(context.envelopes.length, 10);
+    assert.equal(context.envelopes.length, 20);
     assert.equal(file.value, '');
 
     input.value = '{"sobres":';
@@ -162,12 +164,12 @@ test('El sorteo anima ambos sobres sin repetirlos y espera a que se revelen', ()
             assert.equal(elements['start-button'].disabled, true);
             assert.match(elements[`draw-${first.toLowerCase()}`].textContent, /Sorteando/);
             const chosen = vm.runInContext(`envelopes.${first}`, context);
-            assert.equal(chosen, random === 0 ? 1 : 10);
+            assert.equal(chosen, random === 0 ? 1 : 20);
             context.drawEnvelope(first);
             assert.equal(timers.size, 1);
             context.drawEnvelope(second);
             const other = vm.runInContext(`envelopes.${second}`, context);
-            assert.ok(other >= 1 && other <= 10);
+            assert.ok(other >= 1 && other <= 20);
             assert.notEqual(chosen, other);
             context.startGame();
             assert.equal(elements['start-button'].disabled, true);

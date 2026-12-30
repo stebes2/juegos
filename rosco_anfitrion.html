@@ -81,7 +81,7 @@
     </div>
     <p id="status" role="status" aria-live="polite">Cargando preguntas…</p>
     <label for="json-paste"><strong>Pegá el JSON de los sobres:</strong></label>
-    <textarea id="json-paste" class="json-text" rows="6" spellcheck="false" placeholder="Pegá aquí el JSON completo de los 10 sobres"></textarea>
+    <textarea id="json-paste" class="json-text" rows="6" spellcheck="false" placeholder="Pegá aquí el JSON completo de los 20 sobres"></textarea>
     <button type="button" id="load-pasted-json" class="load-json-btn">Cargar JSON pegado</button>
     <p>También podés cargar los sobres desde un archivo JSON:</p>
     <input type="file" id="json-file" accept=".json,application/json" aria-label="Cargar archivo de sobres">
@@ -89,17 +89,17 @@
         <summary>Crear preguntas nuevas con una IA</summary>
         <ol>
             <li>Copiá el prompt completo de abajo y pegalo en la IA que prefieras. Si querés, cambiá el tema o la dificultad antes de enviarlo.</li>
-            <li>Revisá las preguntas y respuestas y copiá únicamente el JSON completo. Si la respuesta está incompleta, pedile a la IA que devuelva el JSON entero de nuevo.</li>
+            <li>Podés pedirle a la IA que prepare y revise los sobres por partes, pero al final debe reunir los 20 en un solo JSON. Revisá las preguntas y respuestas y copiá únicamente ese JSON completo.</li>
             <li>Antes de jugar, pegá el JSON en el cuadro de arriba y tocá <strong>Cargar JSON pegado</strong>. También podés guardarlo como archivo <strong>.json</strong> en UTF-8 y usar <strong>Seleccionar archivo</strong>. La pantalla avisará si el JSON no cumple el formato.</li>
         </ol>
         <p>El JSON nuevo reemplaza los sobres cargados en esta pantalla; no los suma ni cambia los números sorteados. No modifica el archivo original y tendrás que cargarlo de nuevo si recargás esta página. Cargalo antes de jugar para no cambiar las preguntas durante una partida.</p>
         <label for="ai-prompt"><strong>Prompt para copiar:</strong></label>
-        <textarea id="ai-prompt" class="json-text" rows="14" readonly spellcheck="false">Generá 10 sobres nuevos de preguntas en español para un juego de rosco. El tema es cultura general y la dificultad es variada.
+        <textarea id="ai-prompt" class="json-text" rows="14" readonly spellcheck="false">Generá 20 sobres nuevos de preguntas en español para un juego de rosco. El tema es cultura general y la dificultad es variada.
 
 Respondé únicamente con un objeto JSON completo y válido, sin bloques de Markdown, comentarios, explicaciones, puntos suspensivos ni contenido omitido.
 
-El objeto debe tener una propiedad "sobres" con exactamente 10 objetos. Cada uno debe tener:
-- "numero": un número entero distinto del 1 al 10.
+El objeto debe tener una propiedad "sobres" con exactamente 20 objetos. Cada uno debe tener:
+- "numero": un número entero distinto del 1 al 20.
 - "preguntas": un arreglo de exactamente 25 preguntas, una por cada letra, en este orden exacto: A, B, C, D, E, F, G, H, I, J, L, M, N, Ñ, O, P, Q, R, S, T, U, V, X, Y, Z. No incluyas K ni W.
 
 Cada pregunta debe ser un objeto con estas cuatro propiedades de texto: "letra", "tipo", "pregunta" y "respuesta". "tipo" debe ser exactamente "empieza con" o "contiene", en minúsculas.
@@ -111,7 +111,7 @@ Creá preguntas claras, variadas y sin repetir, con respuestas correctas y no va
 Ejemplo de una pregunta, no del archivo completo:
 {"letra":"A","tipo":"empieza con","pregunta":"Insecto que produce miel.","respuesta":"Abeja"}
 
-Entregá los 10 sobres completos, con sus 25 preguntas cada uno, dentro del mismo objeto JSON.</textarea>
+Entregá los 20 sobres completos, con sus 25 preguntas cada uno, dentro del mismo objeto JSON.</textarea>
     </details>
     <div id="manual-boards" class="boards">
         <section id="team-a" aria-label="Preguntas del equipo A"></section>
@@ -207,7 +207,7 @@ Entregá los 10 sobres completos, con sus 25 preguntas cada uno, dentro del mism
             document.getElementById('manual-boards').classList.add('hidden');
             document.getElementById('connection-help').textContent = 'Conectado al tablero. No compartas esta pantalla con los participantes.';
             if (envelopes.length && !wasConnected) {
-                status.textContent = '10 sobres cargados. Las preguntas siguen el tablero.';
+                status.textContent = '20 sobres cargados. Las preguntas siguen el tablero.';
             }
             renderLive();
             renderClocks();
@@ -244,13 +244,13 @@ Entregá los 10 sobres completos, con sus 25 preguntas cada uno, dentro del mism
         });
 
         function validate(data) {
-            if (!data || !Array.isArray(data.sobres) || data.sobres.length !== 10) {
-                throw new Error('El JSON debe tener una propiedad "sobres" con 10 sobres.');
+            if (!data || !Array.isArray(data.sobres) || data.sobres.length !== 20) {
+                throw new Error('El JSON debe tener una propiedad "sobres" con 20 sobres.');
             }
             const ids = new Set();
             data.sobres.forEach((envelope) => {
-                if (!envelope || !Number.isInteger(envelope.numero) || envelope.numero < 1 || envelope.numero > 10 || ids.has(envelope.numero)) {
-                    throw new Error('Los números de sobre deben ser únicos, del 1 al 10.');
+                if (!envelope || !Number.isInteger(envelope.numero) || envelope.numero < 1 || envelope.numero > 20 || ids.has(envelope.numero)) {
+                    throw new Error('Los números de sobre deben ser únicos, del 1 al 20.');
                 }
                 ids.add(envelope.numero);
                 if (!Array.isArray(envelope.preguntas) || envelope.preguntas.length !== letters.length) {
@@ -325,8 +325,8 @@ Entregá los 10 sobres completos, con sus 25 preguntas cada uno, dentro del mism
             });
             render();
             status.textContent = liveState
-                ? '10 sobres cargados. Las preguntas siguen el tablero.'
-                : '10 sobres cargados. Seleccioná los dos números sorteados.';
+                ? '20 sobres cargados. Las preguntas siguen el tablero.'
+                : '20 sobres cargados. Seleccioná los dos números sorteados.';
             renderLive();
         }
 

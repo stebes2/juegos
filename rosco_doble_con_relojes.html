@@ -791,7 +791,7 @@
             </div>
 
             <div class="input-group">
-                <span class="input-label">Sorteo de sobres (1 a 10)</span>
+                <span class="input-label">Sorteo de sobres (1 a 20)</span>
                 <div class="team-inputs">
                     <button type="button" id="draw-a" class="step-btn draw-btn" onclick="drawEnvelope('A')">Sortear · Equipo A</button>
                     <button type="button" id="draw-b" class="step-btn draw-btn" onclick="drawEnvelope('B')">Sortear · Equipo B</button>
@@ -1034,7 +1034,7 @@
 
         function drawEnvelope(player) {
             if (envelopes[player] !== null) return;
-            const available = Array.from({ length: 10 }, (_, i) => i + 1)
+            const available = Array.from({ length: 20 }, (_, i) => i + 1)
                 .filter((number) => !Object.values(envelopes).includes(number));
             envelopes[player] = available[Math.floor(Math.random() * available.length)];
             const button = document.getElementById(`draw-${player.toLowerCase()}`);
