@@ -196,6 +196,24 @@
             padding: 6px;
         }
 
+        .draw-btn.drawing {
+            opacity: 1;
+            color: #fbbf24;
+            border-color: #fbbf24;
+            animation: draw-pulse 0.6s ease-in-out infinite alternate;
+        }
+
+        @keyframes draw-pulse {
+            from { box-shadow: 0 0 0 rgba(251, 191, 36, 0); }
+            to { box-shadow: 0 0 14px rgba(251, 191, 36, 0.6); }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .draw-btn.drawing {
+                animation: none;
+            }
+        }
+
         .envelope-label {
             font-size: 0.75rem;
             font-weight: 700;
@@ -786,6 +804,7 @@
         ];
 
         const envelopes = { A: null, B: null };
+        const drawTimers = { A: null, B: null };
         const startButton = document.getElementById('start-button');
         const drawStatus = document.getElementById('draw-status');
 
@@ -795,18 +814,31 @@
                 .filter((number) => !Object.values(envelopes).includes(number));
             envelopes[player] = available[Math.floor(Math.random() * available.length)];
             const button = document.getElementById(`draw-${player.toLowerCase()}`);
-            button.textContent = `Equipo ${player} · Sobre ${envelopes[player]}`;
             button.disabled = true;
-            startButton.disabled = envelopes.A === null || envelopes.B === null;
-            drawStatus.textContent = startButton.disabled
-                ? `Equipo ${player}: sobre ${envelopes[player]}. Falta el otro equipo.`
-                : `Sobres elegidos: A → ${envelopes.A}, B → ${envelopes.B}. ¡Listos para empezar!`;
+            button.textContent = `Equipo ${player} · Sorteando...`;
+            button.classList.add('drawing');
+            drawStatus.textContent = 'Sorteando los sobres...';
+            drawTimers[player] = setTimeout(() => {
+                drawTimers[player] = null;
+                button.classList.remove('drawing');
+                button.textContent = `Equipo ${player} · Sobre ${envelopes[player]}`;
+                const other = player === 'A' ? 'B' : 'A';
+                startButton.disabled = envelopes[other] === null || drawTimers[other] !== null;
+                drawStatus.textContent = drawTimers[other] !== null
+                    ? `Equipo ${player}: sobre ${envelopes[player]}. Sorteando el otro sobre...`
+                    : startButton.disabled
+                        ? `Equipo ${player}: sobre ${envelopes[player]}. Falta el otro equipo.`
+                        : `Sobres elegidos: A → ${envelopes.A}, B → ${envelopes.B}. ¡Listos para empezar!`;
+            }, 1500);
         }
 
         function resetEnvelopeDraw() {
             ['A', 'B'].forEach((player) => {
+                clearTimeout(drawTimers[player]);
+                drawTimers[player] = null;
                 envelopes[player] = null;
                 const button = document.getElementById(`draw-${player.toLowerCase()}`);
+                button.classList.remove('drawing');
                 button.textContent = `Sortear · Equipo ${player}`;
                 button.disabled = false;
             });
@@ -1124,7 +1156,7 @@
 
         // Inicia el juego desde la pantalla de configuración
         function startGame() {
-            if (envelopes.A === null || envelopes.B === null) {
+            if (envelopes.A === null || envelopes.B === null || drawTimers.A !== null || drawTimers.B !== null) {
                 drawStatus.textContent = 'Los dos equipos deben sortear su sobre antes de empezar.';
                 return;
             }
@@ -1174,6 +1206,7 @@
         // Reinicia ambos relojes y todas las letras sin activar el tap principal
         function resetGame(event) {
             event.stopPropagation();
+            if (!confirm('¿Querés reiniciar el juego? Se perderá el progreso actual.')) return;
             stopTimerLoop();
             remainingMsA = initialMs;
             remainingMsB = initialMs;

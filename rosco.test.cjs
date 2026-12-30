@@ -33,34 +33,82 @@ test('El anfitrión rechaza sobres duplicados, preguntas incompletas y respuesta
     }
 });
 
-test('El sorteo no repite sobres, requiere ambos equipos y permite volver a sortear al configurar', () => {
+test('El sorteo anima ambos sobres sin repetirlos y espera a que se revelen', () => {
     const script = read('rosco_doble_con_relojes.html').match(/<script>([\s\S]*?)<\/script>/)[1];
     for (const random of [0, 0.999999]) {
         for (const first of ['A', 'B']) {
+            const timers = new Map();
+            let nextTimer = 0;
             const elements = Object.fromEntries(['draw-a', 'draw-b', 'start-button', 'draw-status']
-                .map((id) => [id, { disabled: id === 'start-button', textContent: '' }]));
+                .map((id) => [id, {
+                    disabled: id === 'start-button', textContent: '',
+                    classList: { add: () => {}, remove: () => {} }
+                }]));
             const context = vm.createContext({
                 document: { getElementById: (id) => elements[id] },
-                Math: { random: () => random, floor: Math.floor }
+                Math: { random: () => random, floor: Math.floor },
+                setTimeout: (callback) => { const id = ++nextTimer; timers.set(id, callback); return id; },
+                clearTimeout: (id) => timers.delete(id)
             });
             vm.runInContext(script.slice(script.indexOf('const envelopes'), script.indexOf('// Construye las 25 letras')), context);
+            vm.runInContext(script.slice(script.indexOf('function startGame('), script.indexOf('// Cada reloj controla')), context);
             const second = first === 'A' ? 'B' : 'A';
             context.drawEnvelope(first);
             assert.equal(elements['start-button'].disabled, true);
+            assert.match(elements[`draw-${first.toLowerCase()}`].textContent, /Sorteando/);
             const chosen = vm.runInContext(`envelopes.${first}`, context);
             assert.equal(chosen, random === 0 ? 1 : 10);
             context.drawEnvelope(first);
-            assert.equal(vm.runInContext(`envelopes.${first}`, context), chosen);
+            assert.equal(timers.size, 1);
             context.drawEnvelope(second);
             const other = vm.runInContext(`envelopes.${second}`, context);
             assert.ok(other >= 1 && other <= 10);
             assert.notEqual(chosen, other);
+            context.startGame();
+            assert.equal(elements['start-button'].disabled, true);
+            const finish = (id) => { const callback = timers.get(id); timers.delete(id); callback(); };
+            finish(2);
+            assert.equal(elements['start-button'].disabled, true);
+            assert.match(elements[`draw-${second.toLowerCase()}`].textContent, new RegExp(`Sobre ${other}$`));
+            finish(1);
             assert.equal(elements['start-button'].disabled, false);
+            assert.match(elements[`draw-${first.toLowerCase()}`].textContent, new RegExp(`Sobre ${chosen}$`));
             context.resetEnvelopeDraw();
             assert.equal(vm.runInContext('envelopes.A === null && envelopes.B === null', context), true);
             assert.equal(elements['draw-a'].disabled, false);
             assert.equal(elements['draw-b'].disabled, false);
             assert.equal(elements['start-button'].disabled, true);
+            context.drawEnvelope(first);
+            assert.equal(timers.size, 1);
+            context.resetEnvelopeDraw();
+            assert.equal(timers.size, 0);
+            assert.equal(elements[`draw-${first.toLowerCase()}`].textContent, `Sortear · Equipo ${first}`);
         }
+    }
+});
+
+test('Reiniciar conserva el juego al cancelar y lo reinicia al confirmar', () => {
+    const script = read('rosco_doble_con_relojes.html').match(/<script>([\s\S]*?)<\/script>/)[1];
+    for (const confirmed of [false, true]) {
+        const calls = [];
+        const context = vm.createContext({
+            confirm: (message) => { calls.push('confirm'); assert.match(message, /reiniciar/i); return confirmed; },
+            stopTimerLoop: () => calls.push('stopTimerLoop'),
+            resetRoscos: () => calls.push('resetRoscos'),
+            updateUI: () => calls.push('updateUI')
+        });
+        vm.runInContext(`
+            let initialMs = 120000, remainingMsA = 10000, remainingMsB = 20000;
+            let lastBeepSecondA = 1, lastBeepSecondB = 2, currentState = 1;
+            ${script.slice(script.indexOf('function resetGame('), script.indexOf('// Vuelve a la pantalla de configuración'))}
+        `, context);
+        context.resetGame({ stopPropagation: () => calls.push('stopPropagation') });
+        assert.deepEqual(calls, confirmed
+            ? ['stopPropagation', 'confirm', 'stopTimerLoop', 'resetRoscos', 'updateUI']
+            : ['stopPropagation', 'confirm']);
+        assert.deepEqual(
+            Array.from(vm.runInContext('[remainingMsA, remainingMsB, lastBeepSecondA, lastBeepSecondB, currentState]', context)),
+            confirmed ? [120000, 120000, null, null, 0] : [10000, 20000, 1, 2, 1]
+        );
     }
 });
