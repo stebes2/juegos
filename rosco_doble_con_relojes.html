@@ -370,6 +370,14 @@
             transition: transform 0.08s ease, background-color 0.12s ease, color 0.12s ease;
         }
 
+        @media (min-width: 900px) and (min-height: 600px) and (hover: hover) and (pointer: fine) {
+            .rosco-letter {
+                max-width: 48px;
+                max-height: 48px;
+                font-size: clamp(12px, min(2.2vw, 2.2vh), 22px);
+            }
+        }
+
         .rosco-letter:active {
             transform: translate(-50%, -50%) scale(0.86);
         }
