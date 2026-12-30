@@ -372,9 +372,17 @@
 
         @media (min-width: 900px) and (min-height: 600px) and (hover: hover) and (pointer: fine) {
             .rosco-letter {
-                max-width: 48px;
-                max-height: 48px;
-                font-size: clamp(12px, min(2.2vw, 2.2vh), 22px);
+                width: 10%;
+                height: 10%;
+                max-width: 64px;
+                max-height: 64px;
+                font-size: clamp(14px, min(3vw, 3vh), 30px);
+            }
+
+            @supports (width: 1cqmin) {
+                .rosco-letter {
+                    font-size: clamp(14px, 4.5cqmin, 30px);
+                }
             }
         }
 
@@ -408,6 +416,12 @@
             z-index: 1;
             transform: translate(-50%, -50%) scale(1.35);
             box-shadow: 0 0 0 2px #0f172a, 0 0 0 4px #e879f9, 0 0 12px 5px rgba(232, 121, 249, 0.7);
+        }
+
+        @media (min-width: 900px) and (min-height: 600px) and (hover: hover) and (pointer: fine) {
+            .rosco-letter.current {
+                transform: translate(-50%, -50%) scale(1.1);
+            }
         }
 
         .position-controls {
