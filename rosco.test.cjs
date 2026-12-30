@@ -33,6 +33,111 @@ test('El anfitrión rechaza sobres duplicados, preguntas incompletas y respuesta
     }
 });
 
+test('El JSON pegado se valida y un error conserva los sobres anteriores', () => {
+    let handler;
+    let applied = 0;
+    const errors = [];
+    const input = { value: JSON.stringify(data) };
+    const file = { value: 'anterior.json' };
+    const status = { textContent: '' };
+    const context = vm.createContext({
+        document: { getElementById: (id) => ({
+            'load-pasted-json': { addEventListener: (_, callback) => { handler = callback; } },
+            'json-paste': input,
+            'json-file': file
+        })[id] },
+        console: { error: (...args) => errors.push(args) },
+        status,
+        envelopes: [],
+        loadRevision: 0,
+        validate: validationContext.validate,
+        applyEnvelopes: (value) => { applied++; context.envelopes = value; },
+        showError: (error) => { throw error; }
+    });
+    vm.runInContext(
+        hostScript.slice(hostScript.indexOf("document.getElementById('load-pasted-json').addEventListener"),
+            hostScript.indexOf("document.getElementById('json-file').addEventListener")),
+        context
+    );
+    handler();
+    assert.equal(applied, 1);
+    assert.equal(context.envelopes.length, 10);
+    assert.equal(file.value, '');
+
+    input.value = '{"sobres":';
+    handler();
+    assert.equal(applied, 1);
+    assert.match(status.textContent, /no es un JSON válido.*Se conservan los sobres anteriores/);
+    const invalid = structuredClone(data);
+    invalid.sobres[1].numero = 1;
+    input.value = JSON.stringify(invalid);
+    handler();
+    assert.equal(applied, 1);
+    assert.match(status.textContent, /números de sobre.*Se conservan los sobres anteriores/);
+    assert.equal(errors.length, 2);
+});
+
+test('El aviso por JSON inválido permanece mientras llegan actualizaciones del tablero', () => {
+    let messageHandler;
+    const opener = {};
+    const status = { textContent: '' };
+    const elements = {};
+    const context = vm.createContext({
+        window: { opener, addEventListener: (_, callback) => { messageHandler = callback; } },
+        location: { protocol: 'file:' },
+        document: { getElementById: (id) => {
+            if (!elements[id]) elements[id] = { classList: { add: () => {}, remove: () => {} }, textContent: '' };
+            return elements[id];
+        } },
+        status,
+        envelopes: [data.sobres[0]],
+        liveState: null,
+        clockPulse: null,
+        renderLive: () => {},
+        renderClocks: () => {}
+    });
+    vm.runInContext(
+        hostScript.slice(hostScript.indexOf("window.addEventListener('message'"), hostScript.indexOf("answerControls.forEach((button) => button.addEventListener")),
+        context
+    );
+    const event = { source: opener, data: { source: 'rosco-tablero', type: 'state', state: { active: false } } };
+    messageHandler(event);
+    assert.match(status.textContent, /sobres cargados/);
+    status.textContent = 'El texto no es un JSON válido.';
+    messageHandler(event);
+    assert.equal(status.textContent, 'El texto no es un JSON válido.');
+});
+
+test('Las cargas anteriores no reemplazan un JSON pegado después', async () => {
+    let resolveFetch;
+    let resolveFile;
+    let fileHandler;
+    const loaded = [];
+    const errors = [];
+    const context = vm.createContext({
+        location: { protocol: 'https:' },
+        document: { getElementById: () => ({ addEventListener: (_, callback) => { fileHandler = callback; } }) },
+        fetch: () => new Promise((resolve) => { resolveFetch = resolve; }),
+        loadData: (value) => loaded.push(value),
+        showError: (error) => errors.push(error),
+        loadRevision: 0,
+        status: {}
+    });
+    vm.runInContext(
+        hostScript.slice(hostScript.indexOf("document.getElementById('json-file').addEventListener"),
+            hostScript.indexOf('        loadQuestions();')),
+        context
+    );
+    const pendingFetch = context.loadQuestions();
+    const pendingFile = fileHandler({ target: { files: [{ text: () => new Promise((resolve) => { resolveFile = resolve; }) }] } });
+    context.loadRevision += 1;
+    resolveFile(JSON.stringify(data));
+    resolveFetch({ ok: true, json: async () => data });
+    await Promise.all([pendingFile, pendingFetch]);
+    assert.deepEqual(loaded, []);
+    assert.deepEqual(errors, []);
+});
+
 test('El sorteo anima ambos sobres sin repetirlos y espera a que se revelen', () => {
     const script = read('rosco_doble_con_relojes.html').match(/<script>([\s\S]*?)<\/script>/)[1];
     for (const random of [0, 0.999999]) {
@@ -265,7 +370,7 @@ test('El panel privado muestra la pregunta y deshabilita respuestas en pausa o s
     context.renderLive();
     assert.match(elements['live-title'].textContent, /Azul.*Sobre 1.*Letra A/);
     assert.equal(elements['live-question'].textContent, `Empieza con la A: ${data.sobres[0].preguntas[0].pregunta}`);
-    assert.ok(elements['live-answer'].textContent.includes(data.sobres[0].preguntas[0].respuesta));
+    assert.equal(elements['live-answer'].textContent, data.sobres[0].preguntas[0].respuesta);
     assert.ok(buttons.every((button) => !button.disabled));
     assert.ok(positionButtons.every((button) => !button.disabled));
     assert.equal(context.resetButton.disabled, false);

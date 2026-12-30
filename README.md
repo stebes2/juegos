@@ -55,12 +55,13 @@ deben cumplir la regla de su letra (las vocales acentuadas se consideran
 equivalentes a las no acentuadas y la Ñ se distingue de la N).
 
 En GitHub Pages o con un servidor HTTP, el anfitrión carga el JSON automáticamente.
-Si abrís los HTML directamente desde tu computadora, usá el selector de archivo
-del anfitrión para cargar `rosco_sobres.json` antes de usar sus botones. No hace falta instalar dependencias.
+Si abrís los HTML directamente desde tu computadora, pegá un JSON completo o
+usá el selector de archivo para cargar `rosco_sobres.json`. No hace falta instalar dependencias.
 La sección **Crear preguntas nuevas con una IA** de esa pantalla incluye un
-prompt y las instrucciones para guardar y cargar un JSON alternativo. Al
+prompt y las instrucciones para pegar o cargar un JSON alternativo. Al
 cargarlo se reemplazan los sobres de la pantalla, no se agregan; el archivo
 original no se modifica y el alternativo debe cargarse otra vez al recargar.
+Si el texto pegado no es válido, se conservan los sobres que estaban cargados.
 El JSON y la página del anfitrión no tienen protección de acceso: no compartas
 esa pantalla, aunque cualquier persona con acceso al sitio puede abrirlos.
 

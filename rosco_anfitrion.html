@@ -47,7 +47,8 @@
         .ai-guide { margin: 20px 0; padding: 14px; border: 1px solid #475569; border-radius: 12px; background: #1e293b; }
         .ai-guide summary { color: #93c5fd; font-weight: bold; cursor: pointer; }
         .ai-guide li { margin-bottom: 8px; }
-        .ai-prompt { display: block; width: 100%; margin-top: 8px; padding: 12px; border: 1px solid #64748b; border-radius: 8px; background: #0f172a; color: #f8fafc; font: inherit; line-height: 1.4; resize: vertical; }
+        .json-text { display: block; width: 100%; margin-top: 8px; padding: 12px; border: 1px solid #64748b; border-radius: 8px; background: #0f172a; color: #f8fafc; font: inherit; line-height: 1.4; resize: vertical; }
+        .load-json-btn { margin-top: 8px; padding: 10px 16px; border: 0; border-radius: 8px; background: #60a5fa; color: #0f172a; font: inherit; font-weight: bold; cursor: pointer; }
         @media (max-width: 900px) { .boards { grid-template-columns: 1fr; } }
     </style>
 </head>
@@ -79,18 +80,21 @@
         <label>Equipo B · <select id="select-b" disabled aria-label="Sobre del equipo B"></select></label>
     </div>
     <p id="status" role="status" aria-live="polite">Cargando preguntas…</p>
-    <p>También podés cargar el archivo JSON local (necesario si abrís este HTML directamente, sin servidor):</p>
+    <label for="json-paste"><strong>Pegá el JSON de los sobres:</strong></label>
+    <textarea id="json-paste" class="json-text" rows="6" spellcheck="false" placeholder="Pegá aquí el JSON completo de los 10 sobres"></textarea>
+    <button type="button" id="load-pasted-json" class="load-json-btn">Cargar JSON pegado</button>
+    <p>También podés cargar los sobres desde un archivo JSON:</p>
     <input type="file" id="json-file" accept=".json,application/json" aria-label="Cargar archivo de sobres">
     <details class="ai-guide">
         <summary>Crear preguntas nuevas con una IA</summary>
         <ol>
             <li>Copiá el prompt completo de abajo y pegalo en la IA que prefieras. Si querés, cambiá el tema o la dificultad antes de enviarlo.</li>
-            <li>Revisá las preguntas y respuestas. Copiá únicamente el JSON completo y guardalo como un archivo <strong>.json</strong> en UTF-8, por ejemplo <strong>mis_sobres.json</strong>. Si la respuesta está incompleta, pedile a la IA que devuelva el JSON entero de nuevo.</li>
-            <li>Antes de jugar, elegí el archivo con <strong>Seleccionar archivo</strong>, arriba de esta guía. La pantalla avisará si el JSON no cumple el formato.</li>
+            <li>Revisá las preguntas y respuestas y copiá únicamente el JSON completo. Si la respuesta está incompleta, pedile a la IA que devuelva el JSON entero de nuevo.</li>
+            <li>Antes de jugar, pegá el JSON en el cuadro de arriba y tocá <strong>Cargar JSON pegado</strong>. También podés guardarlo como archivo <strong>.json</strong> en UTF-8 y usar <strong>Seleccionar archivo</strong>. La pantalla avisará si el JSON no cumple el formato.</li>
         </ol>
-        <p>El archivo nuevo reemplaza los sobres cargados en esta pantalla; no los suma ni cambia los números sorteados. No modifica el archivo original y tendrás que cargarlo de nuevo si recargás esta página. Cargalo antes de jugar para no cambiar las preguntas durante una partida.</p>
+        <p>El JSON nuevo reemplaza los sobres cargados en esta pantalla; no los suma ni cambia los números sorteados. No modifica el archivo original y tendrás que cargarlo de nuevo si recargás esta página. Cargalo antes de jugar para no cambiar las preguntas durante una partida.</p>
         <label for="ai-prompt"><strong>Prompt para copiar:</strong></label>
-        <textarea id="ai-prompt" class="ai-prompt" rows="14" readonly spellcheck="false">Generá 10 sobres nuevos de preguntas en español para un juego de rosco. El tema es cultura general y la dificultad es variada.
+        <textarea id="ai-prompt" class="json-text" rows="14" readonly spellcheck="false">Generá 10 sobres nuevos de preguntas en español para un juego de rosco. El tema es cultura general y la dificultad es variada.
 
 Respondé únicamente con un objeto JSON completo y válido, sin bloques de Markdown, comentarios, explicaciones, puntos suspensivos ni contenido omitido.
 
@@ -120,6 +124,7 @@ Entregá los 10 sobres completos, con sus 25 preguntas cada uno, dentro del mism
         let envelopes = [];
         let liveState = null;
         let clockPulse = null;
+        let loadRevision = 0;
         const answerControls = Array.from(document.querySelectorAll('[data-answer]'));
         const clockControls = Array.from(document.querySelectorAll('[data-clock]'));
         const positionControls = Array.from(document.querySelectorAll('[data-direction]'));
@@ -152,7 +157,7 @@ Entregá los 10 sobres completos, con sus 25 preguntas cada uno, dentro del mism
                 if (validQuestion) {
                     const clue = question.tipo === 'empieza con' ? 'Empieza con la' : 'Contiene la';
                     questionContent = `${clue} ${question.letra}: ${question.pregunta}`;
-                    answerContent = `Respuesta: ${question.respuesta}`;
+                    answerContent = question.respuesta;
                 } else {
                     questionContent = 'Cargá rosco_sobres.json para ver la pregunta.';
                 }
@@ -195,12 +200,13 @@ Entregá los 10 sobres completos, con sus 25 preguntas cada uno, dentro del mism
             if (!window.opener || event.source !== window.opener
                 || (location.protocol !== 'file:' && event.origin !== location.origin)
                 || !event.data || event.data.source !== 'rosco-tablero' || event.data.type !== 'state') return;
+            const wasConnected = liveState !== null;
             liveState = event.data.state;
             document.getElementById('live-panel').classList.remove('hidden');
             document.getElementById('manual-controls').classList.add('hidden');
             document.getElementById('manual-boards').classList.add('hidden');
             document.getElementById('connection-help').textContent = 'Conectado al tablero. No compartas esta pantalla con los participantes.';
-            if (envelopes.length && status.textContent !== '10 sobres cargados. Las preguntas siguen el tablero.') {
+            if (envelopes.length && !wasConnected) {
                 status.textContent = '10 sobres cargados. Las preguntas siguen el tablero.';
             }
             renderLive();
@@ -301,7 +307,11 @@ Entregá los 10 sobres completos, con sus 25 preguntas cada uno, dentro del mism
         }
 
         function loadData(data) {
-            envelopes = validate(data);
+            applyEnvelopes(validate(data));
+        }
+
+        function applyEnvelopes(validatedEnvelopes) {
+            envelopes = validatedEnvelopes;
             selects.forEach((select, index) => {
                 select.replaceChildren();
                 envelopes.forEach((envelope) => {
@@ -323,7 +333,7 @@ Entregá los 10 sobres completos, con sus 25 preguntas cada uno, dentro del mism
         function showError(error) {
             console.error('No se pudieron cargar los sobres:', error);
             envelopes = [];
-            status.textContent = `No se pudieron cargar los sobres: ${error.message}. Cargá un JSON válido con el selector de archivo.`;
+            status.textContent = `No se pudieron cargar los sobres: ${error.message}. Intentá cargar un JSON válido.`;
             selects.forEach((select) => { select.disabled = true; });
             document.getElementById('team-a').replaceChildren();
             document.getElementById('team-b').replaceChildren();
@@ -331,27 +341,56 @@ Entregá los 10 sobres completos, con sus 25 preguntas cada uno, dentro del mism
         }
 
         selects.forEach((select) => select.addEventListener('change', render));
-        document.getElementById('json-file').addEventListener('change', async (event) => {
-            const file = event.target.files[0];
-            if (!file) return;
+        document.getElementById('load-pasted-json').addEventListener('click', () => {
+            loadRevision += 1;
+            let validatedEnvelopes;
             try {
-                loadData(JSON.parse(await file.text()));
+                const text = document.getElementById('json-paste').value;
+                validatedEnvelopes = validate(JSON.parse(text));
+            } catch (error) {
+                console.error('No se pudo cargar el JSON pegado:', error);
+                const detail = error instanceof SyntaxError
+                    ? 'El texto no es un JSON válido. Revisá que esté completo y sin explicaciones ni bloques de código.'
+                    : error.message;
+                const previous = envelopes.length ? 'Se conservan los sobres anteriores.' : 'No hay sobres cargados.';
+                status.textContent = `${detail} ${previous}`;
+                return;
+            }
+            try {
+                applyEnvelopes(validatedEnvelopes);
+                document.getElementById('json-file').value = '';
             } catch (error) {
                 showError(error);
             }
         });
 
+        document.getElementById('json-file').addEventListener('change', async (event) => {
+            const file = event.target.files[0];
+            if (!file) return;
+            const revision = ++loadRevision;
+            try {
+                const text = await file.text();
+                if (revision !== loadRevision) return;
+                loadData(JSON.parse(text));
+            } catch (error) {
+                if (revision === loadRevision) showError(error);
+            }
+        });
+
         async function loadQuestions() {
             if (location.protocol === 'file:') {
-                status.textContent = 'Seleccioná rosco_sobres.json para cargar las preguntas desde tu computadora.';
+                status.textContent = 'Pegá un JSON o seleccioná rosco_sobres.json para cargar las preguntas.';
                 return;
             }
+            const revision = ++loadRevision;
             try {
                 const response = await fetch('rosco_sobres.json');
                 if (!response.ok) throw new Error(`HTTP ${response.status}`);
-                loadData(await response.json());
+                const data = await response.json();
+                if (revision !== loadRevision) return;
+                loadData(data);
             } catch (error) {
-                showError(error);
+                if (revision === loadRevision) showError(error);
             }
         }
         loadQuestions();
