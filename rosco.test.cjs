@@ -141,6 +141,7 @@ test('El tablero sincroniza la letra y rechaza respuestas ajenas o desactualizad
     const script = read('rosco_doble_con_relojes.html').match(/<script>([\s\S]*?)<\/script>/)[1];
     const messages = [];
     const answers = [];
+    const clockTaps = [];
     const host = { closed: false, postMessage: (message) => messages.push(message) };
     const context = vm.createContext({
         document: { getElementById: () => ({}) },
@@ -148,11 +149,18 @@ test('El tablero sincroniza la letra y rechaza respuestas ajenas o desactualizad
         gameScreen: { classList: { contains: () => false } },
         teamLabelA: { textContent: 'Azul' },
         teamLabelB: { textContent: 'Rojo' },
+        statusA: { textContent: 'Corriendo' },
+        statusB: { textContent: 'En espera' },
+        remainingMsA: 120000,
+        remainingMsB: 90000,
+        formatTime: (ms) => (ms / 1000).toFixed(1),
         ROSCO_LETTERS: ['A', 'B'],
         currentState: 1,
         currentLetterIndex: () => 0,
         activePlayer: () => context.currentState === 1 ? 'A' : null,
         answerCurrentLetter: (answer) => answers.push(answer),
+        handleClockTap: (player) => clockTaps.push(player),
+        tickTimer: () => {},
         host
     });
     vm.runInContext(script.slice(script.indexOf('const envelopes'), script.indexOf('function drawEnvelope(')), context);
@@ -163,6 +171,8 @@ test('El tablero sincroniza la letra y rechaza respuestas ajenas o desactualizad
     assert.equal(messages[0].state.team, 'Azul');
     assert.equal(messages[0].state.envelope, 3);
     assert.equal(messages[0].state.letter, 'A');
+    assert.equal(messages[0].state.clocks.A.time, '120.0');
+    assert.equal(messages[0].state.clocks.B.time, '90.0');
 
     const request = { source: 'rosco-anfitrion', type: 'answer', player: 'A', envelope: 3, index: 0, answer: 2 };
     context.handleHostMessage({ source: {}, data: request });
@@ -174,6 +184,17 @@ test('El tablero sincroniza la letra y rechaza respuestas ajenas o desactualizad
     context.currentState = 2;
     context.handleHostMessage({ source: host, data: request });
     assert.deepEqual(answers, [2]);
+
+    const clockRequest = { source: 'rosco-anfitrion', type: 'clock', player: 'B', clockState: 2 };
+    context.handleHostMessage({ source: {}, data: clockRequest });
+    context.handleHostMessage({ source: host, data: { ...clockRequest, clockState: 1 } });
+    context.handleHostMessage({ source: host, data: { ...clockRequest, player: 'C' } });
+    assert.deepEqual(clockTaps, []);
+    context.handleHostMessage({ source: host, data: clockRequest });
+    assert.deepEqual(clockTaps, ['B']);
+    context.remainingMsB = 0;
+    context.handleHostMessage({ source: host, data: clockRequest });
+    assert.deepEqual(clockTaps, ['B']);
 });
 
 test('El panel privado muestra la pregunta y deshabilita respuestas en pausa o sin datos', () => {
@@ -200,5 +221,31 @@ test('El panel privado muestra la pregunta y deshabilita respuestas en pausa o s
     context.renderLive();
     assert.ok(buttons.every((button) => button.disabled));
     assert.equal(elements['live-answer'].textContent, '');
-    assert.match(elements['live-question'].textContent, /Cargá un archivo/);
+    assert.match(elements['live-question'].textContent, /Cargá rosco_sobres\.json/);
+});
+
+test('El reloj descuenta el tiempo transcurrido y se detiene al llegar a cero', () => {
+    const script = read('rosco_doble_con_relojes.html').match(/<script>([\s\S]*?)<\/script>/)[1];
+    let now = 1500;
+    const calls = [];
+    const context = vm.createContext({
+        performance: { now: () => now },
+        countdownBeep: (_, previous) => previous,
+        triggerVibration: () => calls.push('vibrate'),
+        updateUI: () => calls.push('update'),
+        clearInterval: () => {}
+    });
+    vm.runInContext(`
+        let lastTickTime = 1000, remainingMsA = 1000, remainingMsB = 1000;
+        let currentState = 1, timerId = 1, lastBeepSecondA = null, lastBeepSecondB = null;
+        ${script.slice(script.indexOf('function stopTimerLoop('), script.indexOf('function startTimerLoop('))}
+    `, context);
+    context.tickTimer();
+    assert.equal(vm.runInContext('remainingMsA', context), 500);
+    now = 2200;
+    context.tickTimer();
+    assert.equal(vm.runInContext('remainingMsA', context), 0);
+    assert.equal(vm.runInContext('currentState', context), 2);
+    context.tickTimer();
+    assert.deepEqual(calls, ['update', 'vibrate', 'update']);
 });

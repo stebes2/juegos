@@ -862,7 +862,12 @@
                 envelope: player ? envelopes[player] : null,
                 index,
                 letter: index >= 0 ? ROSCO_LETTERS[index] : null,
-                active: activePlayer() !== null
+                active: activePlayer() !== null,
+                clockState: currentState,
+                clocks: {
+                    A: { team: teamLabelA.textContent, time: formatTime(remainingMsA), status: statusA.textContent, available: remainingMsA > 0 && currentLetterIndex('A') >= 0 },
+                    B: { team: teamLabelB.textContent, time: formatTime(remainingMsB), status: statusB.textContent, available: remainingMsB > 0 && currentLetterIndex('B') >= 0 }
+                }
             };
         }
 
@@ -896,6 +901,9 @@
             if (!hostWindow || event.source !== hostWindow
                 || (location.protocol !== 'file:' && event.origin !== location.origin)
                 || !event.data || event.data.source !== 'rosco-anfitrion') return;
+            if (event.data.type === 'tick' || event.data.type === 'clock' || event.data.type === 'answer') {
+                tickTimer();
+            }
             if (event.data.type === 'ready') {
                 sendHostState(true);
             } else if (event.data.type === 'answer') {
@@ -904,6 +912,15 @@
                     && event.data.envelope === state.envelope && event.data.index === state.index
                     && [1, 2, 3].includes(event.data.answer)) {
                     answerCurrentLetter(event.data.answer);
+                } else {
+                    sendHostState(true);
+                }
+            } else if (event.data.type === 'clock') {
+                const state = hostState();
+                if (state.playing && ['A', 'B'].includes(event.data.player)
+                    && event.data.clockState === state.clockState
+                    && state.clocks[event.data.player].available) {
+                    handleClockTap(event.data.player);
                 } else {
                     sendHostState(true);
                 }
@@ -1046,6 +1063,7 @@
         }
 
         function answerCurrentLetter(state) {
+            tickTimer();
             const player = activePlayer();
             if (!player) {
                 return;
@@ -1165,33 +1183,36 @@
             lastTickTime = null;
         }
 
+        function tickTimer() {
+            if (lastTickTime === null) return;
+            const now = performance.now();
+            const delta = now - lastTickTime;
+            lastTickTime = now;
+
+            if (currentState === 1) {
+                remainingMsA = Math.max(0, remainingMsA - delta);
+                lastBeepSecondA = countdownBeep(remainingMsA, lastBeepSecondA);
+                if (remainingMsA <= 0) {
+                    stopTimerLoop();
+                    currentState = 2;
+                    triggerVibration();
+                }
+            } else if (currentState === 3) {
+                remainingMsB = Math.max(0, remainingMsB - delta);
+                lastBeepSecondB = countdownBeep(remainingMsB, lastBeepSecondB);
+                if (remainingMsB <= 0) {
+                    stopTimerLoop();
+                    currentState = 4;
+                    triggerVibration();
+                }
+            }
+            updateUI();
+        }
+
         function startTimerLoop() {
             stopTimerLoop();
             lastTickTime = performance.now();
-            timerId = setInterval(() => {
-                const now = performance.now();
-                const delta = now - lastTickTime;
-                lastTickTime = now;
-
-                if (currentState === 1) {
-                    remainingMsA = Math.max(0, remainingMsA - delta);
-                    lastBeepSecondA = countdownBeep(remainingMsA, lastBeepSecondA);
-                    if (remainingMsA <= 0) {
-                        stopTimerLoop();
-                        currentState = 2; // Pasa a pausa tras llegar a 0
-                        triggerVibration();
-                    }
-                } else if (currentState === 3) {
-                    remainingMsB = Math.max(0, remainingMsB - delta);
-                    lastBeepSecondB = countdownBeep(remainingMsB, lastBeepSecondB);
-                    if (remainingMsB <= 0) {
-                        stopTimerLoop();
-                        currentState = 4; // Pasa a pausa tras llegar a 0
-                        triggerVibration();
-                    }
-                }
-                updateUI();
-            }, 50);
+            timerId = setInterval(tickTimer, 50);
         }
 
         function updateScore(player) {
@@ -1305,6 +1326,7 @@
 
         // Cada reloj controla su propia cuenta regresiva, sin alternar turnos automáticamente.
         function handleClockTap(player) {
+            tickTimer();
             const isPlayerA = player === 'A';
             const activeState = isPlayerA ? 1 : 3;
             const pausedState = isPlayerA ? 2 : 4;

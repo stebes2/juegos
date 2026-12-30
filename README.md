@@ -10,6 +10,8 @@
    reloj, muestra la pregunta y la respuesta correspondientes al equipo y la
    letra actual. Los botones **Correcta**, **Pasapalabra** e **Incorrecta**
    registran la respuesta en el tablero con las mismas reglas de los relojes.
+   Los dos relojes también aparecen en esa ventana: tocalos para activar,
+   pausar o cambiar de equipo sin volver al tablero.
    Si el navegador bloquea la ventana, permití las ventanas emergentes.
 3. **Reiniciar** conserva los sobres y restablece letras y tiempos.
    **Configurar** vuelve al inicio y habilita un nuevo sorteo.

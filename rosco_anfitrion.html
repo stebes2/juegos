@@ -22,6 +22,11 @@
         th { background: #334155; }
         .answer { color: #86efac; font-weight: bold; }
         .hidden { display: none; }
+        .clock-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 20px 0; }
+        .clock-controls button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px; border: 2px solid #475569; border-radius: 12px; background: #1e293b; color: #f8fafc; font: inherit; cursor: pointer; }
+        .clock-controls button.active { border-color: #4ade80; background: #14532d; }
+        .clock-controls button:disabled { opacity: 0.5; cursor: not-allowed; }
+        .clock-time { font-size: 2rem; font-weight: bold; font-variant-numeric: tabular-nums; }
         .live { margin: 20px 0; padding: 18px; border: 1px solid #475569; border-radius: 12px; background: #1e293b; }
         .live h2, .live p { margin: 0 0 12px; }
         .live-answer { color: #86efac; font-weight: bold; }
@@ -38,6 +43,10 @@
     <h1>Rosco · Preguntas del anfitrión</h1>
     <p>Esta pantalla muestra las respuestas: no la compartas con los participantes.</p>
     <p id="connection-help">Para controlar la partida, abrí esta pantalla desde el <a href="rosco_doble_con_relojes.html">tablero del juego</a>, en el mismo navegador. Si la abrís por separado, podés consultar los sobres manualmente.</p>
+    <div id="live-clocks" class="clock-controls hidden" aria-label="Relojes: tocá para activar o pausar">
+        <button type="button" data-clock="A" disabled><span id="clock-team-a">Equipo A</span><span id="clock-time-a" class="clock-time">0.0</span><span id="clock-status-a"></span></button>
+        <button type="button" data-clock="B" disabled><span id="clock-team-b">Equipo B</span><span id="clock-time-b" class="clock-time">0.0</span><span id="clock-status-b"></span></button>
+    </div>
     <section id="live-panel" class="live hidden" aria-live="polite">
         <h2 id="live-title">Esperando el juego</h2>
         <p id="live-question"></p>
@@ -65,7 +74,9 @@
         const status = document.getElementById('status');
         let envelopes = [];
         let liveState = null;
+        let clockPulse = null;
         const answerControls = Array.from(document.querySelectorAll('[data-answer]'));
+        const clockControls = Array.from(document.querySelectorAll('[data-clock]'));
 
         function renderLive() {
             if (!liveState) return;
@@ -76,23 +87,55 @@
             const question = envelope && envelope.preguntas[liveState.index];
             const validQuestion = question && question.letra === liveState.letter;
             answerControls.forEach((button) => { button.disabled = !liveState.active || !validQuestion; });
-            questionText.textContent = '';
-            answerText.textContent = '';
+            let heading;
+            let questionContent = '';
+            let answerContent = '';
             if (!liveState.playing) {
-                title.textContent = 'Esperando que comience el juego';
+                heading = 'Esperando que comience el juego';
             } else if (!liveState.player) {
-                title.textContent = 'Tocá un reloj para comenzar';
+                heading = 'Tocá un reloj para comenzar';
             } else if (!liveState.letter) {
-                title.textContent = `${liveState.team} · Sin letras pendientes`;
+                heading = `${liveState.team} · Sin letras pendientes`;
             } else {
-                title.textContent = `${liveState.team} · Sobre ${liveState.envelope} · Letra ${liveState.letter}${liveState.active ? '' : ' · Pausa'}`;
+                heading = `${liveState.team} · Sobre ${liveState.envelope} · Letra ${liveState.letter}${liveState.active ? '' : ' · Pausa'}`;
                 if (validQuestion) {
-                    questionText.textContent = `${question.tipo}: ${question.pregunta}`;
-                    answerText.textContent = `Respuesta: ${question.respuesta}`;
+                    questionContent = `${question.tipo}: ${question.pregunta}`;
+                    answerContent = `Respuesta: ${question.respuesta}`;
                 } else {
-                    questionText.textContent = 'Cargá un archivo de sobres válido para ver la pregunta.';
+                    questionContent = 'Cargá rosco_sobres.json para ver la pregunta.';
                 }
             }
+            if (title.textContent !== heading) title.textContent = heading;
+            if (questionText.textContent !== questionContent) questionText.textContent = questionContent;
+            if (answerText.textContent !== answerContent) answerText.textContent = answerContent;
+        }
+
+        function renderClocks() {
+            const visible = liveState.playing;
+            document.getElementById('live-clocks').classList.toggle('hidden', !visible);
+            if (!visible) return;
+            clockControls.forEach((button) => {
+                const player = button.dataset.clock;
+                const clock = liveState.clocks[player];
+                const suffix = player.toLowerCase();
+                document.getElementById(`clock-team-${suffix}`).textContent = clock.team;
+                document.getElementById(`clock-time-${suffix}`).textContent = clock.time;
+                document.getElementById(`clock-status-${suffix}`).textContent = clock.status;
+                button.disabled = !clock.available;
+                button.classList.toggle('active', liveState.active && liveState.player === player);
+            });
+        }
+
+        function sendToBoard(message) {
+            if (!liveState || !window.opener || window.opener.closed) {
+                status.textContent = 'Se perdió la conexión con el tablero. Volvé a abrir esta pantalla desde el juego.';
+                clearInterval(clockPulse);
+                clockPulse = null;
+                answerControls.concat(clockControls).forEach((button) => { button.disabled = true; });
+                return;
+            }
+            window.opener.postMessage({ source: 'rosco-anfitrion', ...message },
+                location.protocol === 'file:' ? '*' : location.origin);
         }
 
         window.addEventListener('message', (event) => {
@@ -104,20 +147,29 @@
             document.getElementById('manual-controls').classList.add('hidden');
             document.getElementById('manual-boards').classList.add('hidden');
             document.getElementById('connection-help').textContent = 'Conectado al tablero. No compartas esta pantalla con los participantes.';
-            if (envelopes.length) status.textContent = '10 sobres cargados. Las preguntas siguen el tablero.';
+            if (envelopes.length && status.textContent !== '10 sobres cargados. Las preguntas siguen el tablero.') {
+                status.textContent = '10 sobres cargados. Las preguntas siguen el tablero.';
+            }
             renderLive();
+            renderClocks();
+            if (liveState.active && clockPulse === null) {
+                clockPulse = setInterval(() => sendToBoard({ type: 'tick' }), 100);
+            } else if (!liveState.active && clockPulse !== null) {
+                clearInterval(clockPulse);
+                clockPulse = null;
+            }
         });
 
         answerControls.forEach((button) => button.addEventListener('click', () => {
-            if (!liveState || !window.opener || window.opener.closed) {
-                status.textContent = 'Se perdió la conexión con el tablero. Volvé a abrir esta pantalla desde el juego.';
-                return;
-            }
-            window.opener.postMessage({
-                source: 'rosco-anfitrion', type: 'answer',
+            sendToBoard({
+                type: 'answer',
                 player: liveState.player, envelope: liveState.envelope, index: liveState.index,
                 answer: Number(button.dataset.answer)
-            }, location.protocol === 'file:' ? '*' : location.origin);
+            });
+        }));
+
+        clockControls.forEach((button) => button.addEventListener('click', () => {
+            sendToBoard({ type: 'clock', player: button.dataset.clock, clockState: liveState.clockState });
         }));
 
         function validate(data) {
