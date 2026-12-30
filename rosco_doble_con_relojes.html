@@ -184,6 +184,24 @@
             transform: scale(0.98);
         }
 
+        .start-btn:disabled, .step-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .draw-btn {
+            width: 100%;
+            height: auto;
+            min-height: 42px;
+            padding: 6px;
+        }
+
+        .envelope-label {
+            font-size: 0.75rem;
+            font-weight: 700;
+            color: #fbbf24;
+        }
+
         /* ==================== PANTALLA 2: JUEGO ==================== */
         #game-screen {
             width: 100%;
@@ -637,7 +655,17 @@
                 <p><strong>Corregir:</strong> tocá una letra del rosco para cambiar: blanco pendiente → amarillo pasapalabra → azul correcta → rojo incorrecta → blanco.</p>
             </div>
 
-            <button type="button" class="start-btn" onclick="startGame()">Empezar</button>
+            <div class="input-group">
+                <span class="input-label">Sorteo de sobres (1 a 10)</span>
+                <div class="team-inputs">
+                    <button type="button" id="draw-a" class="step-btn draw-btn" onclick="drawEnvelope('A')">Sortear · Equipo A</button>
+                    <button type="button" id="draw-b" class="step-btn draw-btn" onclick="drawEnvelope('B')">Sortear · Equipo B</button>
+                </div>
+                <p id="draw-status" class="setup-subtitle" aria-live="polite">Cada equipo debe sortear su sobre. No se repiten.</p>
+            </div>
+
+            <button type="button" id="start-button" class="start-btn" onclick="startGame()" disabled>Empezar</button>
+            <p class="setup-subtitle">Anfitrión: abrí <a href="rosco_anfitrion.html" target="_blank" rel="noopener" style="color: #93c5fd">la página de preguntas</a> en una pantalla privada.</p>
         </div>
     </section>
 
@@ -646,6 +674,7 @@
         <div class="board-grid">
             <!-- Columna A (Izquierda) -->
             <div class="player-col player-col-a">
+                <span id="envelope-a" class="envelope-label"></span>
                 <div class="rosco-stage">
                     <div id="rosco-a" class="rosco-container">
                         <span id="team-label-a" class="rosco-center-label">Equipo A</span>
@@ -669,6 +698,7 @@
 
             <!-- Columna B (Derecha) -->
             <div class="player-col player-col-b">
+                <span id="envelope-b" class="envelope-label"></span>
                 <div class="rosco-stage">
                     <div id="rosco-b" class="rosco-container">
                         <span id="team-label-b" class="rosco-center-label">Equipo B</span>
@@ -754,6 +784,35 @@
             { button: document.getElementById('btn-pass'), state: 1 },
             { button: document.getElementById('btn-wrong'), state: 3 }
         ];
+
+        const envelopes = { A: null, B: null };
+        const startButton = document.getElementById('start-button');
+        const drawStatus = document.getElementById('draw-status');
+
+        function drawEnvelope(player) {
+            if (envelopes[player] !== null) return;
+            const available = Array.from({ length: 10 }, (_, i) => i + 1)
+                .filter((number) => !Object.values(envelopes).includes(number));
+            envelopes[player] = available[Math.floor(Math.random() * available.length)];
+            const button = document.getElementById(`draw-${player.toLowerCase()}`);
+            button.textContent = `Equipo ${player} · Sobre ${envelopes[player]}`;
+            button.disabled = true;
+            startButton.disabled = envelopes.A === null || envelopes.B === null;
+            drawStatus.textContent = startButton.disabled
+                ? `Equipo ${player}: sobre ${envelopes[player]}. Falta el otro equipo.`
+                : `Sobres elegidos: A → ${envelopes.A}, B → ${envelopes.B}. ¡Listos para empezar!`;
+        }
+
+        function resetEnvelopeDraw() {
+            ['A', 'B'].forEach((player) => {
+                envelopes[player] = null;
+                const button = document.getElementById(`draw-${player.toLowerCase()}`);
+                button.textContent = `Sortear · Equipo ${player}`;
+                button.disabled = false;
+            });
+            startButton.disabled = true;
+            drawStatus.textContent = 'Cada equipo debe sortear su sobre. No se repiten.';
+        }
 
         // Construye las 25 letras de un rosco distribuidas en círculo usando porcentajes exactos
         function buildRosco(containerId) {
@@ -1065,10 +1124,16 @@
 
         // Inicia el juego desde la pantalla de configuración
         function startGame() {
+            if (envelopes.A === null || envelopes.B === null) {
+                drawStatus.textContent = 'Los dos equipos deben sortear su sobre antes de empezar.';
+                return;
+            }
             const seconds = parseInt(timeInput.value, 10);
             initialMs = (Number.isFinite(seconds) && seconds > 0 ? seconds : 120) * 1000;
             teamLabelA.textContent = teamAInput.value.trim() || 'Equipo A';
             teamLabelB.textContent = teamBInput.value.trim() || 'Equipo B';
+            document.getElementById('envelope-a').textContent = `Sobre ${envelopes.A}`;
+            document.getElementById('envelope-b').textContent = `Sobre ${envelopes.B}`;
             remainingMsA = initialMs;
             remainingMsB = initialMs;
             lastBeepSecondA = null;
@@ -1125,6 +1190,7 @@
             stopTimerLoop();
             gameScreen.classList.add('hidden');
             setupScreen.classList.remove('hidden');
+            resetEnvelopeDraw();
         }
     </script>
 </body>

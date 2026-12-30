@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rosco · Anfitrión</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { margin: 0; padding: 20px; background: #0f172a; color: #f8fafc; font-family: system-ui, sans-serif; }
+        h1 { margin-top: 0; }
+        a { color: #93c5fd; }
+        .controls { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; }
+        select, input { font: inherit; max-width: 100%; }
+        select { padding: 8px; }
+        #status { color: #fbbf24; }
+        .boards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+        section { min-width: 0; }
+        .table-wrap { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; background: #1e293b; }
+        caption { text-align: left; font-weight: bold; padding: 12px 0; }
+        th, td { padding: 10px; text-align: left; border: 1px solid #475569; overflow-wrap: anywhere; }
+        th { background: #334155; }
+        .answer { color: #86efac; font-weight: bold; }
+        @media (max-width: 900px) { .boards { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+    <h1>Rosco · Preguntas del anfitrión</h1>
+    <p>Esta pantalla muestra las respuestas: no la compartas con los participantes.</p>
+    <p>Elegí los números sorteados en el <a href="rosco_doble_con_relojes.html" target="_blank" rel="noopener">tablero del juego</a>. La selección es manual y no controla los relojes.</p>
+    <div class="controls">
+        <label>Equipo A · <select id="select-a" disabled aria-label="Sobre del equipo A"></select></label>
+        <label>Equipo B · <select id="select-b" disabled aria-label="Sobre del equipo B"></select></label>
+    </div>
+    <p id="status" role="status" aria-live="polite">Cargando preguntas…</p>
+    <p>También podés cargar el archivo JSON local (necesario si abrís este HTML directamente, sin servidor):</p>
+    <input type="file" id="json-file" accept=".json,application/json" aria-label="Cargar archivo de sobres">
+    <div class="boards">
+        <section id="team-a" aria-label="Preguntas del equipo A"></section>
+        <section id="team-b" aria-label="Preguntas del equipo B"></section>
+    </div>
+    <script>
+        const letters = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'L', 'M', 'N', 'Ñ', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'X', 'Y', 'Z'];
+        const selects = [document.getElementById('select-a'), document.getElementById('select-b')];
+        const status = document.getElementById('status');
+        let envelopes = [];
+
+        function validate(data) {
+            if (!data || !Array.isArray(data.sobres) || data.sobres.length !== 10) {
+                throw new Error('El JSON debe tener una propiedad "sobres" con 10 sobres.');
+            }
+            const ids = new Set();
+            data.sobres.forEach((envelope) => {
+                if (!envelope || !Number.isInteger(envelope.numero) || envelope.numero < 1 || envelope.numero > 10 || ids.has(envelope.numero)) {
+                    throw new Error('Los números de sobre deben ser únicos, del 1 al 10.');
+                }
+                ids.add(envelope.numero);
+                if (!Array.isArray(envelope.preguntas) || envelope.preguntas.length !== letters.length) {
+                    throw new Error(`El sobre ${envelope.numero} debe tener 25 preguntas.`);
+                }
+                letters.forEach((letter, index) => {
+                    const question = envelope.preguntas[index];
+                    if (!question || question.letra !== letter || !['empieza con', 'contiene'].includes(question.tipo)
+                        || typeof question.pregunta !== 'string' || !question.pregunta.trim()
+                        || typeof question.respuesta !== 'string' || !question.respuesta.trim()) {
+                        throw new Error(`Pregunta inválida en sobre ${envelope.numero}, letra ${letter}.`);
+                    }
+                    const answer = question.respuesta.trim().toLocaleUpperCase('es').normalize('NFC')
+                        .replace(/[ÁÉÍÓÚÜ]/g, (char) => ({ Á: 'A', É: 'E', Í: 'I', Ó: 'O', Ú: 'U', Ü: 'U' })[char]);
+                    if (question.tipo === 'empieza con' ? !answer.startsWith(letter) : !answer.includes(letter)) {
+                        throw new Error(`La respuesta del sobre ${envelope.numero}, letra ${letter}, no cumple "${question.tipo}".`);
+                    }
+                });
+            });
+            return [...data.sobres].sort((a, b) => a.numero - b.numero);
+        }
+
+        function render() {
+            selects.forEach((select, index) => {
+                const otherValue = selects[1 - index].value;
+                Array.from(select.options).forEach((option) => { option.disabled = option.value === otherValue; });
+                const envelope = envelopes.find((item) => item.numero === Number(select.value));
+                const container = document.getElementById(index === 0 ? 'team-a' : 'team-b');
+                container.replaceChildren();
+                const wrap = document.createElement('div');
+                wrap.className = 'table-wrap';
+                const table = document.createElement('table');
+                const caption = table.createCaption();
+                caption.textContent = `Equipo ${index === 0 ? 'A' : 'B'} · Sobre ${envelope.numero}`;
+                const header = table.createTHead().insertRow();
+                ['Letra', 'Empieza con / Contiene', 'Pregunta', 'Respuesta'].forEach((text) => {
+                    const cell = document.createElement('th');
+                    cell.scope = 'col';
+                    cell.textContent = text;
+                    header.appendChild(cell);
+                });
+                const body = table.createTBody();
+                envelope.preguntas.forEach((question) => {
+                    const row = body.insertRow();
+                    [question.letra, question.tipo, question.pregunta, question.respuesta].forEach((text, column) => {
+                        const cell = row.insertCell();
+                        cell.textContent = text;
+                        if (column === 3) cell.className = 'answer';
+                    });
+                });
+                wrap.appendChild(table);
+                container.appendChild(wrap);
+            });
+        }
+
+        function loadData(data) {
+            envelopes = validate(data);
+            selects.forEach((select, index) => {
+                select.replaceChildren();
+                envelopes.forEach((envelope) => {
+                    const option = document.createElement('option');
+                    option.value = String(envelope.numero);
+                    option.textContent = `Sobre ${envelope.numero}`;
+                    select.appendChild(option);
+                });
+                select.value = String(index + 1);
+                select.disabled = false;
+            });
+            render();
+            status.textContent = '10 sobres cargados. Seleccioná los dos números sorteados.';
+        }
+
+        function showError(error) {
+            console.error('No se pudieron cargar los sobres:', error);
+            status.textContent = `No se pudieron cargar los sobres: ${error.message}. Cargá un JSON válido con el selector de archivo.`;
+            selects.forEach((select) => { select.disabled = true; });
+            document.getElementById('team-a').replaceChildren();
+            document.getElementById('team-b').replaceChildren();
+        }
+
+        selects.forEach((select) => select.addEventListener('change', render));
+        document.getElementById('json-file').addEventListener('change', async (event) => {
+            const file = event.target.files[0];
+            if (!file) return;
+            try {
+                loadData(JSON.parse(await file.text()));
+            } catch (error) {
+                showError(error);
+            }
+        });
+
+        async function loadQuestions() {
+            if (location.protocol === 'file:') {
+                status.textContent = 'Seleccioná rosco_sobres.json para cargar las preguntas desde tu computadora.';
+                return;
+            }
+            try {
+                const response = await fetch('rosco_sobres.json');
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                loadData(await response.json());
+            } catch (error) {
+                showError(error);
+            }
+        }
+        loadQuestions();
+    </script>
+</body>
+</html>
