@@ -29,7 +29,10 @@
         .clock-time { font-size: 2rem; font-weight: bold; font-variant-numeric: tabular-nums; }
         .live { margin: 20px 0; padding: 18px; border: 1px solid #475569; border-radius: 12px; background: #1e293b; }
         .live h2, .live p { margin: 0 0 12px; }
-        .live-answer { color: #86efac; font-weight: bold; }
+        .live-question, .live-answer { padding: 12px 16px; border-radius: 10px; font-size: clamp(1.25rem, 2.1vw, 1.75rem); line-height: 1.4; overflow-wrap: anywhere; }
+        .live-question { background: #334155; color: #f8fafc; font-weight: 600; }
+        .live-answer { background: #14532d; color: #dcfce7; font-weight: bold; }
+        .live-question:empty, .live-answer:empty { display: none; }
         .answer-controls { display: flex; flex-wrap: wrap; gap: 8px; }
         .answer-controls button { padding: 10px 16px; border: 0; border-radius: 8px; font: inherit; font-weight: bold; cursor: pointer; }
         .answer-controls button:disabled { opacity: 0.5; cursor: not-allowed; }
@@ -49,7 +52,7 @@
     </div>
     <section id="live-panel" class="live hidden" aria-live="polite">
         <h2 id="live-title">Esperando el juego</h2>
-        <p id="live-question"></p>
+        <p id="live-question" class="live-question"></p>
         <p id="live-answer" class="live-answer"></p>
         <div class="answer-controls" aria-label="Registrar respuesta">
             <button type="button" class="correct" data-answer="2" disabled>✔ Correcta</button>
