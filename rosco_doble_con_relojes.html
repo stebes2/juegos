@@ -936,6 +936,7 @@
         const drawStatus = document.getElementById('draw-status');
         let hostWindow = null;
         let lastHostState = '';
+        let gameId = 0;
 
         function hostState() {
             if (gameScreen.classList.contains('hidden')) return { playing: false };
@@ -944,6 +945,7 @@
             const index = player ? currentLetterIndex(player) : -1;
             return {
                 playing: true,
+                gameId,
                 player,
                 team: player === 'A' ? teamLabelA.textContent : player === 'B' ? teamLabelB.textContent : '',
                 envelope: player ? envelopes[player] : null,
@@ -988,7 +990,7 @@
             if (!hostWindow || event.source !== hostWindow
                 || (location.protocol !== 'file:' && event.origin !== location.origin)
                 || !event.data || event.data.source !== 'rosco-anfitrion') return;
-            if (event.data.type === 'tick' || event.data.type === 'clock' || event.data.type === 'answer') {
+            if (['tick', 'clock', 'answer', 'navigate'].includes(event.data.type)) {
                 tickTimer();
             }
             if (event.data.type === 'ready') {
@@ -1008,6 +1010,22 @@
                     && event.data.clockState === state.clockState
                     && state.clocks[event.data.player].available) {
                     handleClockTap(event.data.player);
+                } else {
+                    sendHostState(true);
+                }
+            } else if (event.data.type === 'navigate') {
+                const state = hostState();
+                if (state.playing && state.player && state.index >= 0
+                    && event.data.player === state.player && event.data.envelope === state.envelope
+                    && event.data.index === state.index && event.data.clockState === state.clockState
+                    && [-1, 1].includes(event.data.direction)) {
+                    moveCurrentLetter(state.player, event.data.direction);
+                } else {
+                    sendHostState(true);
+                }
+            } else if (event.data.type === 'reset') {
+                if (!gameScreen.classList.contains('hidden') && event.data.gameId === gameId) {
+                    resetGameState();
                 } else {
                     sendHostState(true);
                 }
@@ -1393,6 +1411,7 @@
                 drawStatus.textContent = 'Los dos equipos deben sortear su sobre antes de empezar.';
                 return;
             }
+            gameId += 1;
             const seconds = parseInt(timeInput.value, 10);
             initialMs = (Number.isFinite(seconds) && seconds > 0 ? seconds : 120) * 1000;
             teamLabelA.textContent = teamAInput.value.trim() || 'Equipo A';
@@ -1441,6 +1460,11 @@
         function resetGame(event) {
             event.stopPropagation();
             if (!confirm('¿Querés reiniciar el juego? Se perderá el progreso actual.')) return;
+            resetGameState();
+        }
+
+        function resetGameState() {
+            gameId += 1;
             stopTimerLoop();
             remainingMsA = initialMs;
             remainingMsB = initialMs;

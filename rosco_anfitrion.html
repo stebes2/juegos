@@ -33,12 +33,21 @@
         .live-question { background: #334155; color: #f8fafc; font-weight: 600; }
         .live-answer { background: #14532d; color: #dcfce7; font-weight: bold; }
         .live-question:empty, .live-answer:empty { display: none; }
+        .position-controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+        .position-controls button { padding: 10px 16px; border: 1px solid #64748b; border-radius: 8px; background: #334155; color: #f8fafc; font: inherit; font-weight: bold; cursor: pointer; }
+        .position-controls button:disabled { opacity: 0.5; cursor: not-allowed; }
         .answer-controls { display: flex; flex-wrap: wrap; gap: 8px; }
         .answer-controls button { padding: 10px 16px; border: 0; border-radius: 8px; font: inherit; font-weight: bold; cursor: pointer; }
         .answer-controls button:disabled { opacity: 0.5; cursor: not-allowed; }
+        .reset-btn { margin-top: 16px; padding: 10px 16px; border: 1px solid #f87171; border-radius: 8px; background: transparent; color: #fecaca; font: inherit; font-weight: bold; cursor: pointer; }
+        .reset-btn:disabled { opacity: 0.5; cursor: not-allowed; }
         .correct { background: #60a5fa; }
         .pass { background: #fbbf24; }
         .wrong { background: #f87171; }
+        .ai-guide { margin: 20px 0; padding: 14px; border: 1px solid #475569; border-radius: 12px; background: #1e293b; }
+        .ai-guide summary { color: #93c5fd; font-weight: bold; cursor: pointer; }
+        .ai-guide li { margin-bottom: 8px; }
+        .ai-prompt { display: block; width: 100%; margin-top: 8px; padding: 12px; border: 1px solid #64748b; border-radius: 8px; background: #0f172a; color: #f8fafc; font: inherit; line-height: 1.4; resize: vertical; }
         @media (max-width: 900px) { .boards { grid-template-columns: 1fr; } }
     </style>
 </head>
@@ -52,6 +61,10 @@
     </div>
     <section id="live-panel" class="live hidden" aria-live="polite">
         <h2 id="live-title">Esperando el juego</h2>
+        <div class="position-controls" aria-label="Cambiar letra actual">
+            <button type="button" data-direction="-1" disabled>← Anterior</button>
+            <button type="button" data-direction="1" disabled>Siguiente →</button>
+        </div>
         <p id="live-question" class="live-question"></p>
         <p id="live-answer" class="live-answer"></p>
         <div class="answer-controls" aria-label="Registrar respuesta">
@@ -59,6 +72,7 @@
             <button type="button" class="pass" data-answer="1" disabled>↷ Pasapalabra</button>
             <button type="button" class="wrong" data-answer="3" disabled>✘ Incorrecta</button>
         </div>
+        <button type="button" id="reset-game" class="reset-btn" disabled>Reiniciar juego</button>
     </section>
     <div id="manual-controls" class="controls">
         <label>Equipo A · <select id="select-a" disabled aria-label="Sobre del equipo A"></select></label>
@@ -67,6 +81,34 @@
     <p id="status" role="status" aria-live="polite">Cargando preguntas…</p>
     <p>También podés cargar el archivo JSON local (necesario si abrís este HTML directamente, sin servidor):</p>
     <input type="file" id="json-file" accept=".json,application/json" aria-label="Cargar archivo de sobres">
+    <details class="ai-guide">
+        <summary>Crear preguntas nuevas con una IA</summary>
+        <ol>
+            <li>Copiá el prompt completo de abajo y pegalo en la IA que prefieras. Si querés, cambiá el tema o la dificultad antes de enviarlo.</li>
+            <li>Revisá las preguntas y respuestas. Copiá únicamente el JSON completo y guardalo como un archivo <strong>.json</strong> en UTF-8, por ejemplo <strong>mis_sobres.json</strong>. Si la respuesta está incompleta, pedile a la IA que devuelva el JSON entero de nuevo.</li>
+            <li>Antes de jugar, elegí el archivo con <strong>Seleccionar archivo</strong>, arriba de esta guía. La pantalla avisará si el JSON no cumple el formato.</li>
+        </ol>
+        <p>El archivo nuevo reemplaza los sobres cargados en esta pantalla; no los suma ni cambia los números sorteados. No modifica el archivo original y tendrás que cargarlo de nuevo si recargás esta página. Cargalo antes de jugar para no cambiar las preguntas durante una partida.</p>
+        <label for="ai-prompt"><strong>Prompt para copiar:</strong></label>
+        <textarea id="ai-prompt" class="ai-prompt" rows="14" readonly spellcheck="false">Generá 10 sobres nuevos de preguntas en español para un juego de rosco. El tema es cultura general y la dificultad es variada.
+
+Respondé únicamente con un objeto JSON completo y válido, sin bloques de Markdown, comentarios, explicaciones, puntos suspensivos ni contenido omitido.
+
+El objeto debe tener una propiedad "sobres" con exactamente 10 objetos. Cada uno debe tener:
+- "numero": un número entero distinto del 1 al 10.
+- "preguntas": un arreglo de exactamente 25 preguntas, una por cada letra, en este orden exacto: A, B, C, D, E, F, G, H, I, J, L, M, N, Ñ, O, P, Q, R, S, T, U, V, X, Y, Z. No incluyas K ni W.
+
+Cada pregunta debe ser un objeto con estas cuatro propiedades de texto: "letra", "tipo", "pregunta" y "respuesta". "tipo" debe ser exactamente "empieza con" o "contiene", en minúsculas.
+
+La respuesta debe empezar con la letra indicada si el tipo es "empieza con", o contenerla si el tipo es "contiene". Para esta regla, las vocales acentuadas equivalen a las no acentuadas, pero la Ñ es distinta de la N. Verificá cada respuesta; usá "contiene" cuando no puedas encontrar una respuesta que empiece con la letra.
+
+Creá preguntas claras, variadas y sin repetir, con respuestas correctas y no vacías. Escapá las comillas y los caracteres especiales según las reglas de JSON.
+
+Ejemplo de una pregunta, no del archivo completo:
+{"letra":"A","tipo":"empieza con","pregunta":"Insecto que produce miel.","respuesta":"Abeja"}
+
+Entregá los 10 sobres completos, con sus 25 preguntas cada uno, dentro del mismo objeto JSON.</textarea>
+    </details>
     <div id="manual-boards" class="boards">
         <section id="team-a" aria-label="Preguntas del equipo A"></section>
         <section id="team-b" aria-label="Preguntas del equipo B"></section>
@@ -80,6 +122,8 @@
         let clockPulse = null;
         const answerControls = Array.from(document.querySelectorAll('[data-answer]'));
         const clockControls = Array.from(document.querySelectorAll('[data-clock]'));
+        const positionControls = Array.from(document.querySelectorAll('[data-direction]'));
+        const resetButton = document.getElementById('reset-game');
 
         function renderLive() {
             if (!liveState) return;
@@ -90,6 +134,10 @@
             const question = envelope && envelope.preguntas[liveState.index];
             const validQuestion = question && question.letra === liveState.letter;
             answerControls.forEach((button) => { button.disabled = !liveState.active || !validQuestion; });
+            positionControls.forEach((button) => {
+                button.disabled = !liveState.playing || !liveState.player || liveState.index < 0;
+            });
+            resetButton.disabled = !liveState.playing;
             let heading;
             let questionContent = '';
             let answerContent = '';
@@ -135,7 +183,8 @@
                 status.textContent = 'Se perdió la conexión con el tablero. Volvé a abrir esta pantalla desde el juego.';
                 clearInterval(clockPulse);
                 clockPulse = null;
-                answerControls.concat(clockControls).forEach((button) => { button.disabled = true; });
+                answerControls.concat(clockControls, positionControls).forEach((button) => { button.disabled = true; });
+                resetButton.disabled = true;
                 return;
             }
             window.opener.postMessage({ source: 'rosco-anfitrion', ...message },
@@ -175,6 +224,18 @@
         clockControls.forEach((button) => button.addEventListener('click', () => {
             sendToBoard({ type: 'clock', player: button.dataset.clock, clockState: liveState.clockState });
         }));
+
+        positionControls.forEach((button) => button.addEventListener('click', () => {
+            sendToBoard({
+                type: 'navigate', player: liveState.player, envelope: liveState.envelope,
+                index: liveState.index, clockState: liveState.clockState, direction: Number(button.dataset.direction)
+            });
+        }));
+
+        resetButton.addEventListener('click', () => {
+            if (!confirm('¿Querés reiniciar el juego? Se perderá el progreso actual.')) return;
+            sendToBoard({ type: 'reset', gameId: liveState.gameId });
+        });
 
         function validate(data) {
             if (!data || !Array.isArray(data.sobres) || data.sobres.length !== 10) {

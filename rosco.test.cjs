@@ -100,6 +100,7 @@ test('Reiniciar conserva el juego al cancelar y lo reinicia al confirmar', () =>
         vm.runInContext(`
             let initialMs = 120000, remainingMsA = 10000, remainingMsB = 20000;
             let lastBeepSecondA = 1, lastBeepSecondB = 2, currentState = 1;
+            let gameId = 10;
             ${script.slice(script.indexOf('function resetGame('), script.indexOf('// Vuelve a la pantalla de configuración'))}
         `, context);
         context.resetGame({ stopPropagation: () => calls.push('stopPropagation') });
@@ -107,8 +108,8 @@ test('Reiniciar conserva el juego al cancelar y lo reinicia al confirmar', () =>
             ? ['stopPropagation', 'confirm', 'stopTimerLoop', 'resetRoscos', 'updateUI']
             : ['stopPropagation', 'confirm']);
         assert.deepEqual(
-            Array.from(vm.runInContext('[remainingMsA, remainingMsB, lastBeepSecondA, lastBeepSecondB, currentState]', context)),
-            confirmed ? [120000, 120000, null, null, 0] : [10000, 20000, 1, 2, 1]
+            Array.from(vm.runInContext('[remainingMsA, remainingMsB, lastBeepSecondA, lastBeepSecondB, currentState, gameId]', context)),
+            confirmed ? [120000, 120000, null, null, 0, 11] : [10000, 20000, 1, 2, 1, 10]
         );
     }
 });
@@ -142,11 +143,14 @@ test('El tablero sincroniza la letra y rechaza respuestas ajenas o desactualizad
     const messages = [];
     const answers = [];
     const clockTaps = [];
+    const moves = [];
+    const resets = [];
+    let playing = true;
     const host = { closed: false, postMessage: (message) => messages.push(message) };
     const context = vm.createContext({
         document: { getElementById: () => ({}) },
         location: { protocol: 'file:', origin: 'null' },
-        gameScreen: { classList: { contains: () => false } },
+        gameScreen: { classList: { contains: () => !playing } },
         teamLabelA: { textContent: 'Azul' },
         teamLabelB: { textContent: 'Rojo' },
         statusA: { textContent: 'Corriendo' },
@@ -160,6 +164,8 @@ test('El tablero sincroniza la letra y rechaza respuestas ajenas o desactualizad
         activePlayer: () => context.currentState === 1 ? 'A' : null,
         answerCurrentLetter: (answer) => answers.push(answer),
         handleClockTap: (player) => clockTaps.push(player),
+        moveCurrentLetter: (player, direction) => moves.push([player, direction]),
+        resetGameState: () => { resets.push('reset'); vm.runInContext('gameId += 1', context); },
         tickTimer: () => {},
         host
     });
@@ -195,15 +201,63 @@ test('El tablero sincroniza la letra y rechaza respuestas ajenas o desactualizad
     context.remainingMsB = 0;
     context.handleHostMessage({ source: host, data: clockRequest });
     assert.deepEqual(clockTaps, ['B']);
+
+    const move = { source: 'rosco-anfitrion', type: 'navigate', player: 'A', envelope: 3, index: 0, clockState: 2, direction: -1 };
+    context.handleHostMessage({ source: {}, data: move });
+    for (const change of [{ direction: 0 }, { direction: '1' }, { index: 1 }, { player: 'B' }, { clockState: 1 }]) {
+        context.handleHostMessage({ source: host, data: { ...move, ...change } });
+    }
+    assert.deepEqual(moves, []);
+    context.handleHostMessage({ source: host, data: move });
+    context.currentState = 1;
+    context.handleHostMessage({ source: host, data: { ...move, clockState: 1, direction: 1 } });
+    assert.deepEqual(moves, [['A', -1], ['A', 1]]);
+    context.currentState = 0;
+    context.handleHostMessage({ source: host, data: { ...move, clockState: 0 } });
+    assert.equal(moves.length, 2);
+
+    const reset = { source: 'rosco-anfitrion', type: 'reset', gameId: 0 };
+    context.handleHostMessage({ source: {}, data: reset });
+    context.handleHostMessage({ source: host, data: { ...reset, gameId: 1 } });
+    assert.deepEqual(resets, []);
+    context.handleHostMessage({ source: host, data: reset });
+    context.handleHostMessage({ source: host, data: reset });
+    assert.deepEqual(resets, ['reset']);
+    playing = false;
+    context.handleHostMessage({ source: host, data: { ...reset, gameId: 1 } });
+    assert.deepEqual(resets, ['reset']);
+});
+
+test('El anfitrión confirma antes de solicitar el reinicio', () => {
+    let handler;
+    let confirmed = false;
+    const messages = [];
+    const context = vm.createContext({
+        resetButton: { addEventListener: (_, callback) => { handler = callback; } },
+        confirm: (message) => { assert.match(message, /reiniciar/i); return confirmed; },
+        liveState: { gameId: 7 },
+        sendToBoard: (message) => messages.push(message)
+    });
+    vm.runInContext(hostScript.slice(hostScript.indexOf("resetButton.addEventListener('click'"), hostScript.indexOf('function validate(')), context);
+    handler();
+    assert.equal(messages.length, 0);
+    confirmed = true;
+    handler();
+    assert.equal(messages.length, 1);
+    assert.equal(messages[0].type, 'reset');
+    assert.equal(messages[0].gameId, 7);
 });
 
 test('El panel privado muestra la pregunta y deshabilita respuestas en pausa o sin datos', () => {
     const elements = Object.fromEntries(['live-title', 'live-question', 'live-answer']
         .map((id) => [id, { textContent: '' }]));
     const buttons = [{}, {}, {}];
+    const positionButtons = [{}, {}];
     const context = vm.createContext({
         document: { getElementById: (id) => elements[id] },
         answerControls: buttons,
+        positionControls: positionButtons,
+        resetButton: {},
         envelopes: [data.sobres[0]],
         liveState: { playing: true, player: 'A', team: 'Azul', envelope: 1, index: 0, letter: 'A', active: true }
     });
@@ -213,6 +267,8 @@ test('El panel privado muestra la pregunta y deshabilita respuestas en pausa o s
     assert.equal(elements['live-question'].textContent, `Empieza con la A: ${data.sobres[0].preguntas[0].pregunta}`);
     assert.ok(elements['live-answer'].textContent.includes(data.sobres[0].preguntas[0].respuesta));
     assert.ok(buttons.every((button) => !button.disabled));
+    assert.ok(positionButtons.every((button) => !button.disabled));
+    assert.equal(context.resetButton.disabled, false);
     const containedIndex = data.sobres[1].preguntas.findIndex((question) => question.tipo === 'contiene');
     const contained = data.sobres[1].preguntas[containedIndex];
     context.envelopes = [data.sobres[1]];
@@ -224,12 +280,23 @@ test('El panel privado muestra la pregunta y deshabilita respuestas en pausa o s
     context.liveState.active = false;
     context.renderLive();
     assert.ok(buttons.every((button) => button.disabled));
+    assert.ok(positionButtons.every((button) => !button.disabled));
     context.liveState.active = true;
     context.envelopes = [];
     context.renderLive();
     assert.ok(buttons.every((button) => button.disabled));
     assert.equal(elements['live-answer'].textContent, '');
     assert.match(elements['live-question'].textContent, /Cargá rosco_sobres\.json/);
+    context.liveState.index = -1;
+    context.renderLive();
+    assert.ok(positionButtons.every((button) => button.disabled));
+    context.liveState.index = 0;
+    context.liveState.player = null;
+    context.renderLive();
+    assert.ok(positionButtons.every((button) => button.disabled));
+    context.liveState.playing = false;
+    context.renderLive();
+    assert.equal(context.resetButton.disabled, true);
 });
 
 test('El reloj descuenta el tiempo transcurrido y se detiene al llegar a cero', () => {

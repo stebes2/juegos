@@ -12,9 +12,12 @@
    registran la respuesta en el tablero con las mismas reglas de los relojes.
    Los dos relojes también aparecen en esa ventana: tocalos para activar,
    pausar o cambiar de equipo sin volver al tablero.
+   Usá **Anterior** y **Siguiente** para cambiar la letra del equipo mostrado,
+   incluso con el reloj en pausa; se saltean las letras ya respondidas.
    Si el navegador bloquea la ventana, permití las ventanas emergentes.
    En el tablero, las flechas de cada rosco permiten cambiar la letra actual.
-3. **Reiniciar** conserva los sobres y restablece letras y tiempos.
+3. **Reiniciar**, disponible también en la pantalla del anfitrión, pide
+   confirmación, conserva los sobres y restablece letras y tiempos.
    **Configurar** vuelve al inicio y habilita un nuevo sorteo.
 
 También podés abrir `rosco_anfitrion.html` por separado para consultar los
@@ -54,6 +57,10 @@ equivalentes a las no acentuadas y la Ñ se distingue de la N).
 En GitHub Pages o con un servidor HTTP, el anfitrión carga el JSON automáticamente.
 Si abrís los HTML directamente desde tu computadora, usá el selector de archivo
 del anfitrión para cargar `rosco_sobres.json` antes de usar sus botones. No hace falta instalar dependencias.
+La sección **Crear preguntas nuevas con una IA** de esa pantalla incluye un
+prompt y las instrucciones para guardar y cargar un JSON alternativo. Al
+cargarlo se reemplazan los sobres de la pantalla, no se agregan; el archivo
+original no se modifica y el alternativo debe cargarse otra vez al recargar.
 El JSON y la página del anfitrión no tienen protección de acceso: no compartas
 esa pantalla, aunque cualquier persona con acceso al sitio puede abrirlos.
 
