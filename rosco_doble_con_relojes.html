@@ -402,6 +402,35 @@
             box-shadow: 0 0 0 2px #0f172a, 0 0 0 4px #e879f9, 0 0 12px 5px rgba(232, 121, 249, 0.7);
         }
 
+        .position-controls {
+            width: 100%;
+            flex-shrink: 0;
+            display: flex;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        .position-btn {
+            min-height: 32px;
+            padding: 4px 10px;
+            border: 1px solid #475569;
+            border-radius: 9999px;
+            background-color: #0f172a;
+            color: #e2e8f0;
+            font-size: 0.7rem;
+            font-weight: 700;
+            cursor: pointer;
+        }
+
+        .position-btn:active {
+            background-color: #334155;
+        }
+
+        .position-btn:disabled {
+            opacity: 0.4;
+            cursor: default;
+        }
+
         /* Botones de respuesta del equipo activo */
         .answer-bar {
             flex-shrink: 0;
@@ -671,6 +700,7 @@
                 <p><strong>Relojes:</strong> tocá uno para activarlo; al cambiar al otro, el primero se pausa. Tocá el activo para pausarlo.</p>
                 <p><strong>Respuestas:</strong> la letra resaltada es la que toca. Con ✔ el reloj sigue; con ↷ o ✘ se pausa. Las correctas e incorrectas se saltean.</p>
                 <p><strong>Corregir:</strong> tocá una letra del rosco para cambiar: blanco pendiente → amarillo pasapalabra → azul correcta → rojo incorrecta → blanco.</p>
+                <p><strong>Posición:</strong> usá Anterior o Siguiente debajo de cada rosco para cambiar la letra actual.</p>
             </div>
 
             <div class="input-group">
@@ -698,6 +728,10 @@
                         <span id="team-label-a" class="rosco-center-label">Equipo A</span>
                     </div>
                 </div>
+                <div class="position-controls" aria-label="Cambiar letra actual del equipo A">
+                    <button type="button" id="previous-a" class="position-btn" aria-label="Letra anterior del equipo A">← Anterior</button>
+                    <button type="button" id="next-a" class="position-btn" aria-label="Letra siguiente del equipo A">Siguiente →</button>
+                </div>
                 <div id="panel-a" class="clock-box clock-paused">
                     <div class="clock-header">
                         <span class="clock-badge">Reloj A</span>
@@ -721,6 +755,10 @@
                     <div id="rosco-b" class="rosco-container">
                         <span id="team-label-b" class="rosco-center-label">Equipo B</span>
                     </div>
+                </div>
+                <div class="position-controls" aria-label="Cambiar letra actual del equipo B">
+                    <button type="button" id="previous-b" class="position-btn" aria-label="Letra anterior del equipo B">← Anterior</button>
+                    <button type="button" id="next-b" class="position-btn" aria-label="Letra siguiente del equipo B">Siguiente →</button>
                 </div>
                 <div id="panel-b" class="clock-box clock-paused">
                     <div class="clock-header">
@@ -916,6 +954,22 @@
             return -1;
         }
 
+        function moveCurrentLetter(player, direction) {
+            const rosco = roscos[player];
+            const current = currentLetterIndex(player);
+            if (current < 0) return;
+
+            for (let offset = 1; offset <= rosco.buttons.length; offset++) {
+                const index = (current + direction * offset + rosco.buttons.length) % rosco.buttons.length;
+                const state = rosco.buttons[index].dataset.state;
+                if (state === '0' || state === '1') {
+                    rosco.next = index;
+                    updateUI();
+                    return;
+                }
+            }
+        }
+
         function activePlayer() {
             if (currentState === 1) return 'A';
             if (currentState === 3) return 'B';
@@ -947,6 +1001,12 @@
 
         answerButtons.forEach(({ button, state }) => {
             button.addEventListener('click', () => answerCurrentLetter(state));
+        });
+
+        [['A', -1], ['A', 1], ['B', -1], ['B', 1]].forEach(([player, direction]) => {
+            const buttonId = direction < 0 ? 'previous' : 'next';
+            document.getElementById(`${buttonId}-${player.toLowerCase()}`)
+                .addEventListener('click', () => moveCurrentLetter(player, direction));
         });
 
         // Ajusta el input de segundos desde los botones -10 / +10

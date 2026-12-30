@@ -112,3 +112,27 @@ test('Reiniciar conserva el juego al cancelar y lo reinicia al confirmar', () =>
         );
     }
 });
+
+test('La navegación cambia la posición entre letras pendientes y saltea las respondidas', () => {
+    const script = read('rosco_doble_con_relojes.html').match(/<script>([\s\S]*?)<\/script>/)[1];
+    const start = script.indexOf('function currentLetterIndex(');
+    const end = script.indexOf('function activePlayer()', start);
+    const context = vm.createContext({
+        roscos: {
+            A: {
+                buttons: ['0', '2', '1', '3', '0'].map((state) => ({ dataset: { state } })),
+                next: 0
+            }
+        },
+        updateUI: () => {}
+    });
+    vm.runInContext(script.slice(start, end), context);
+
+    assert.equal(context.currentLetterIndex('A'), 0);
+    context.moveCurrentLetter('A', -1);
+    assert.equal(context.currentLetterIndex('A'), 4);
+    context.moveCurrentLetter('A', 1);
+    assert.equal(context.currentLetterIndex('A'), 0);
+    context.moveCurrentLetter('A', 1);
+    assert.equal(context.currentLetterIndex('A'), 2);
+});
