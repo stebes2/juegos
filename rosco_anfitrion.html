@@ -21,21 +21,41 @@
         th, td { padding: 10px; text-align: left; border: 1px solid #475569; overflow-wrap: anywhere; }
         th { background: #334155; }
         .answer { color: #86efac; font-weight: bold; }
+        .hidden { display: none; }
+        .live { margin: 20px 0; padding: 18px; border: 1px solid #475569; border-radius: 12px; background: #1e293b; }
+        .live h2, .live p { margin: 0 0 12px; }
+        .live-answer { color: #86efac; font-weight: bold; }
+        .answer-controls { display: flex; flex-wrap: wrap; gap: 8px; }
+        .answer-controls button { padding: 10px 16px; border: 0; border-radius: 8px; font: inherit; font-weight: bold; cursor: pointer; }
+        .answer-controls button:disabled { opacity: 0.5; cursor: not-allowed; }
+        .correct { background: #60a5fa; }
+        .pass { background: #fbbf24; }
+        .wrong { background: #f87171; }
         @media (max-width: 900px) { .boards { grid-template-columns: 1fr; } }
     </style>
 </head>
 <body>
     <h1>Rosco · Preguntas del anfitrión</h1>
     <p>Esta pantalla muestra las respuestas: no la compartas con los participantes.</p>
-    <p>Elegí los números sorteados en el <a href="rosco_doble_con_relojes.html" target="_blank" rel="noopener">tablero del juego</a>. La selección es manual y no controla los relojes.</p>
-    <div class="controls">
+    <p id="connection-help">Para controlar la partida, abrí esta pantalla desde el <a href="rosco_doble_con_relojes.html">tablero del juego</a>, en el mismo navegador. Si la abrís por separado, podés consultar los sobres manualmente.</p>
+    <section id="live-panel" class="live hidden" aria-live="polite">
+        <h2 id="live-title">Esperando el juego</h2>
+        <p id="live-question"></p>
+        <p id="live-answer" class="live-answer"></p>
+        <div class="answer-controls" aria-label="Registrar respuesta">
+            <button type="button" class="correct" data-answer="2" disabled>✔ Correcta</button>
+            <button type="button" class="pass" data-answer="1" disabled>↷ Pasapalabra</button>
+            <button type="button" class="wrong" data-answer="3" disabled>✘ Incorrecta</button>
+        </div>
+    </section>
+    <div id="manual-controls" class="controls">
         <label>Equipo A · <select id="select-a" disabled aria-label="Sobre del equipo A"></select></label>
         <label>Equipo B · <select id="select-b" disabled aria-label="Sobre del equipo B"></select></label>
     </div>
     <p id="status" role="status" aria-live="polite">Cargando preguntas…</p>
     <p>También podés cargar el archivo JSON local (necesario si abrís este HTML directamente, sin servidor):</p>
     <input type="file" id="json-file" accept=".json,application/json" aria-label="Cargar archivo de sobres">
-    <div class="boards">
+    <div id="manual-boards" class="boards">
         <section id="team-a" aria-label="Preguntas del equipo A"></section>
         <section id="team-b" aria-label="Preguntas del equipo B"></section>
     </div>
@@ -44,6 +64,61 @@
         const selects = [document.getElementById('select-a'), document.getElementById('select-b')];
         const status = document.getElementById('status');
         let envelopes = [];
+        let liveState = null;
+        const answerControls = Array.from(document.querySelectorAll('[data-answer]'));
+
+        function renderLive() {
+            if (!liveState) return;
+            const title = document.getElementById('live-title');
+            const questionText = document.getElementById('live-question');
+            const answerText = document.getElementById('live-answer');
+            const envelope = envelopes.find((item) => item.numero === liveState.envelope);
+            const question = envelope && envelope.preguntas[liveState.index];
+            const validQuestion = question && question.letra === liveState.letter;
+            answerControls.forEach((button) => { button.disabled = !liveState.active || !validQuestion; });
+            questionText.textContent = '';
+            answerText.textContent = '';
+            if (!liveState.playing) {
+                title.textContent = 'Esperando que comience el juego';
+            } else if (!liveState.player) {
+                title.textContent = 'Tocá un reloj para comenzar';
+            } else if (!liveState.letter) {
+                title.textContent = `${liveState.team} · Sin letras pendientes`;
+            } else {
+                title.textContent = `${liveState.team} · Sobre ${liveState.envelope} · Letra ${liveState.letter}${liveState.active ? '' : ' · Pausa'}`;
+                if (validQuestion) {
+                    questionText.textContent = `${question.tipo}: ${question.pregunta}`;
+                    answerText.textContent = `Respuesta: ${question.respuesta}`;
+                } else {
+                    questionText.textContent = 'Cargá un archivo de sobres válido para ver la pregunta.';
+                }
+            }
+        }
+
+        window.addEventListener('message', (event) => {
+            if (!window.opener || event.source !== window.opener
+                || (location.protocol !== 'file:' && event.origin !== location.origin)
+                || !event.data || event.data.source !== 'rosco-tablero' || event.data.type !== 'state') return;
+            liveState = event.data.state;
+            document.getElementById('live-panel').classList.remove('hidden');
+            document.getElementById('manual-controls').classList.add('hidden');
+            document.getElementById('manual-boards').classList.add('hidden');
+            document.getElementById('connection-help').textContent = 'Conectado al tablero. No compartas esta pantalla con los participantes.';
+            if (envelopes.length) status.textContent = '10 sobres cargados. Las preguntas siguen el tablero.';
+            renderLive();
+        });
+
+        answerControls.forEach((button) => button.addEventListener('click', () => {
+            if (!liveState || !window.opener || window.opener.closed) {
+                status.textContent = 'Se perdió la conexión con el tablero. Volvé a abrir esta pantalla desde el juego.';
+                return;
+            }
+            window.opener.postMessage({
+                source: 'rosco-anfitrion', type: 'answer',
+                player: liveState.player, envelope: liveState.envelope, index: liveState.index,
+                answer: Number(button.dataset.answer)
+            }, location.protocol === 'file:' ? '*' : location.origin);
+        }));
 
         function validate(data) {
             if (!data || !Array.isArray(data.sobres) || data.sobres.length !== 10) {
@@ -122,15 +197,20 @@
                 select.disabled = false;
             });
             render();
-            status.textContent = '10 sobres cargados. Seleccioná los dos números sorteados.';
+            status.textContent = liveState
+                ? '10 sobres cargados. Las preguntas siguen el tablero.'
+                : '10 sobres cargados. Seleccioná los dos números sorteados.';
+            renderLive();
         }
 
         function showError(error) {
             console.error('No se pudieron cargar los sobres:', error);
+            envelopes = [];
             status.textContent = `No se pudieron cargar los sobres: ${error.message}. Cargá un JSON válido con el selector de archivo.`;
             selects.forEach((select) => { select.disabled = true; });
             document.getElementById('team-a').replaceChildren();
             document.getElementById('team-b').replaceChildren();
+            renderLive();
         }
 
         selects.forEach((select) => select.addEventListener('change', render));
@@ -158,6 +238,9 @@
             }
         }
         loadQuestions();
+        if (window.opener) {
+            window.opener.postMessage({ source: 'rosco-anfitrion', type: 'ready' }, location.protocol === 'file:' ? '*' : location.origin);
+        }
     </script>
 </body>
 </html>

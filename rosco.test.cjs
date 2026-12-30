@@ -136,3 +136,69 @@ test('La navegación cambia la posición entre letras pendientes y saltea las re
     context.moveCurrentLetter('A', 1);
     assert.equal(context.currentLetterIndex('A'), 2);
 });
+
+test('El tablero sincroniza la letra y rechaza respuestas ajenas o desactualizadas', () => {
+    const script = read('rosco_doble_con_relojes.html').match(/<script>([\s\S]*?)<\/script>/)[1];
+    const messages = [];
+    const answers = [];
+    const host = { closed: false, postMessage: (message) => messages.push(message) };
+    const context = vm.createContext({
+        document: { getElementById: () => ({}) },
+        location: { protocol: 'file:', origin: 'null' },
+        gameScreen: { classList: { contains: () => false } },
+        teamLabelA: { textContent: 'Azul' },
+        teamLabelB: { textContent: 'Rojo' },
+        ROSCO_LETTERS: ['A', 'B'],
+        currentState: 1,
+        currentLetterIndex: () => 0,
+        activePlayer: () => context.currentState === 1 ? 'A' : null,
+        answerCurrentLetter: (answer) => answers.push(answer),
+        host
+    });
+    vm.runInContext(script.slice(script.indexOf('const envelopes'), script.indexOf('function drawEnvelope(')), context);
+    vm.runInContext('hostWindow = host; envelopes.A = 3; envelopes.B = 7;', context);
+    context.sendHostState();
+    context.sendHostState();
+    assert.equal(messages.length, 1);
+    assert.equal(messages[0].state.team, 'Azul');
+    assert.equal(messages[0].state.envelope, 3);
+    assert.equal(messages[0].state.letter, 'A');
+
+    const request = { source: 'rosco-anfitrion', type: 'answer', player: 'A', envelope: 3, index: 0, answer: 2 };
+    context.handleHostMessage({ source: {}, data: request });
+    context.handleHostMessage({ source: host, data: { ...request, index: 1 } });
+    context.handleHostMessage({ source: host, data: { ...request, answer: 4 } });
+    assert.deepEqual(answers, []);
+    context.handleHostMessage({ source: host, data: request });
+    assert.deepEqual(answers, [2]);
+    context.currentState = 2;
+    context.handleHostMessage({ source: host, data: request });
+    assert.deepEqual(answers, [2]);
+});
+
+test('El panel privado muestra la pregunta y deshabilita respuestas en pausa o sin datos', () => {
+    const elements = Object.fromEntries(['live-title', 'live-question', 'live-answer']
+        .map((id) => [id, { textContent: '' }]));
+    const buttons = [{}, {}, {}];
+    const context = vm.createContext({
+        document: { getElementById: (id) => elements[id] },
+        answerControls: buttons,
+        envelopes: [data.sobres[0]],
+        liveState: { playing: true, player: 'A', team: 'Azul', envelope: 1, index: 0, letter: 'A', active: true }
+    });
+    vm.runInContext(hostScript.slice(hostScript.indexOf('function renderLive('), hostScript.indexOf("window.addEventListener('message'")), context);
+    context.renderLive();
+    assert.match(elements['live-title'].textContent, /Azul.*Sobre 1.*Letra A/);
+    assert.ok(elements['live-question'].textContent.includes(data.sobres[0].preguntas[0].pregunta));
+    assert.ok(elements['live-answer'].textContent.includes(data.sobres[0].preguntas[0].respuesta));
+    assert.ok(buttons.every((button) => !button.disabled));
+    context.liveState.active = false;
+    context.renderLive();
+    assert.ok(buttons.every((button) => button.disabled));
+    context.liveState.active = true;
+    context.envelopes = [];
+    context.renderLive();
+    assert.ok(buttons.every((button) => button.disabled));
+    assert.equal(elements['live-answer'].textContent, '');
+    assert.match(elements['live-question'].textContent, /Cargá un archivo/);
+});

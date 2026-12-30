@@ -713,7 +713,8 @@
             </div>
 
             <button type="button" id="start-button" class="start-btn" onclick="startGame()" disabled>Empezar</button>
-            <p class="setup-subtitle">Anfitrión: abrí <a href="rosco_anfitrion.html" target="_blank" rel="noopener" style="color: #93c5fd">la página de preguntas</a> en una pantalla privada.</p>
+            <button type="button" class="step-btn draw-btn" onclick="openHost()">Abrir pantalla privada del anfitrión</button>
+            <p id="host-status" class="setup-subtitle" aria-live="polite">Abrila en este mismo navegador y mantenela fuera de la vista de los participantes.</p>
         </div>
     </section>
 
@@ -787,6 +788,7 @@
         <!-- Barra inferior compacta -->
         <footer class="bottom-bar">
             <button type="button" class="bar-btn" onclick="goToSetup(event)">Configurar</button>
+            <button type="button" class="bar-btn" onclick="openHost()">Anfitrión</button>
             <span id="hint-text" class="hint-text">Listo · Tocá el reloj A o B</span>
             <button type="button" class="bar-btn" onclick="resetGame(event)">Reiniciar</button>
         </footer>
@@ -845,6 +847,68 @@
         const drawTimers = { A: null, B: null };
         const startButton = document.getElementById('start-button');
         const drawStatus = document.getElementById('draw-status');
+        let hostWindow = null;
+        let lastHostState = '';
+
+        function hostState() {
+            if (gameScreen.classList.contains('hidden')) return { playing: false };
+            const player = currentState === 1 || currentState === 2 ? 'A'
+                : currentState === 3 || currentState === 4 ? 'B' : null;
+            const index = player ? currentLetterIndex(player) : -1;
+            return {
+                playing: true,
+                player,
+                team: player === 'A' ? teamLabelA.textContent : player === 'B' ? teamLabelB.textContent : '',
+                envelope: player ? envelopes[player] : null,
+                index,
+                letter: index >= 0 ? ROSCO_LETTERS[index] : null,
+                active: activePlayer() !== null
+            };
+        }
+
+        function sendHostState(force = false) {
+            if (!hostWindow || hostWindow.closed) return;
+            const state = hostState();
+            const serialized = JSON.stringify(state);
+            if (!force && serialized === lastHostState) return;
+            hostWindow.postMessage({ source: 'rosco-tablero', type: 'state', state }, location.protocol === 'file:' ? '*' : location.origin);
+            lastHostState = serialized;
+        }
+
+        function openHost() {
+            if (hostWindow && !hostWindow.closed) {
+                sendHostState(true);
+                hostWindow.focus();
+                return;
+            }
+            hostWindow = window.open('rosco_anfitrion.html', '_blank');
+            if (!hostWindow) {
+                document.getElementById('host-status').textContent = 'El navegador bloqueó la ventana del anfitrión. Permití las ventanas emergentes y volvé a intentarlo.';
+                alert('El navegador bloqueó la ventana del anfitrión. Permití las ventanas emergentes y volvé a intentarlo.');
+                return;
+            }
+            lastHostState = '';
+            sendHostState(true);
+            hostWindow.focus();
+        }
+
+        function handleHostMessage(event) {
+            if (!hostWindow || event.source !== hostWindow
+                || (location.protocol !== 'file:' && event.origin !== location.origin)
+                || !event.data || event.data.source !== 'rosco-anfitrion') return;
+            if (event.data.type === 'ready') {
+                sendHostState(true);
+            } else if (event.data.type === 'answer') {
+                const state = hostState();
+                if (state.active && event.data.player === state.player
+                    && event.data.envelope === state.envelope && event.data.index === state.index
+                    && [1, 2, 3].includes(event.data.answer)) {
+                    answerCurrentLetter(event.data.answer);
+                } else {
+                    sendHostState(true);
+                }
+            }
+        }
 
         function drawEnvelope(player) {
             if (envelopes[player] !== null) return;
@@ -1212,6 +1276,7 @@
                     hintText.style.color = '#fbbf24';
                 }
             }
+            sendHostState();
         }
 
         // Inicia el juego desde la pantalla de configuración
@@ -1284,7 +1349,10 @@
             gameScreen.classList.add('hidden');
             setupScreen.classList.remove('hidden');
             resetEnvelopeDraw();
+            sendHostState();
         }
+
+        window.addEventListener('message', handleHostMessage);
     </script>
 </body>
 </html>
